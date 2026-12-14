@@ -1,0 +1,100 @@
+import type { PlatformPublisher, PublishInput, PublishResult } from './types';
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function formatHashtags(hashtags?: string[]): string {
+  if (!hashtags || hashtags.length === 0) return '';
+  return hashtags
+    .map((h) => h.trim())
+    .filter(Boolean)
+    .map((h) => (h.startsWith('#') ? h : `#${h}`))
+    .join(' ');
+}
+
+export class InstagramPublisher implements PlatformPublisher {
+  async publish(input: PublishInput): Promise<PublishResult> {
+    const version = process.env.META_GRAPH_API_VERSION || 'v21.0';
+    const igUserId = input.account?.externalAccountId ?? process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID;
+    const accessToken = input.account?.accessToken ?? process.env.INSTAGRAM_ACCESS_TOKEN;
+
+    if (!igUserId || !accessToken) {
+      throw new Error(
+        'Instagram Professional credentials (INSTAGRAM_BUSINESS_ACCOUNT_ID, INSTAGRAM_ACCESS_TOKEN) are not configured'
+      );
+    }
+
+    const tagsText = formatHashtags(input.hashtags);
+    const baseCaption = input.caption || input.description || input.title;
+    const fullCaption = [baseCaption, tagsText].filter(Boolean).join('\n\n');
+
+    const createRes = await fetch(`https://graph.facebook.com/${version}/${igUserId}/media`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        media_type: 'REELS',
+        video_url: input.videoUrl,
+        caption: fullCaption,
+        access_token: accessToken,
+      }).toString(),
+    });
+
+    const createData = (await createRes.json()) as { id?: string; error?: { message?: string } };
+    if (!createRes.ok || !createData.id) {
+      throw new Error(
+        `Instagram container creation failed (${createRes.status}): ${createData.error?.message ?? JSON.stringify(createData)}`
+      );
+    }
+
+    const containerId = createData.id;
+
+    let ready = false;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const statusRes = await fetch(
+        `https://graph.facebook.com/${version}/${containerId}?fields=status_code&access_token=${encodeURIComponent(accessToken)}`
+      );
+      const statusData = (await statusRes.json()) as {
+        status_code?: string;
+        error?: { message?: string };
+      };
+
+      if (statusData.status_code === 'FINISHED') {
+        ready = true;
+        break;
+      }
+      if (statusData.status_code === 'ERROR') {
+        throw new Error(`Instagram media container processing failed for ${containerId}`);
+      }
+      await sleep(2500);
+    }
+
+    if (!ready) {
+      throw new Error(`Instagram media container ${containerId} did not finish processing in time`);
+    }
+
+    const publishRes = await fetch(
+      `https://graph.facebook.com/${version}/${igUserId}/media_publish`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          creation_id: containerId,
+          access_token: accessToken,
+        }).toString(),
+      }
+    );
+
+    const publishData = (await publishRes.json()) as { id?: string; error?: { message?: string } };
+    if (!publishRes.ok || !publishData.id) {
+      throw new Error(
+        `Instagram publish failed (${publishRes.status}): ${publishData.error?.message ?? JSON.stringify(publishData)}`
+      );
+    }
+
+    return {
+      platformPostId: publishData.id,
+      publishedUrl: `https://www.instagram.com/reel/${publishData.id}/`,
+    };
+  }
+}
