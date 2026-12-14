@@ -28,11 +28,22 @@ export interface CloudinaryUploadResult {
   fileSizeBytes?: number;
 }
 
-export function getCloudinaryUploadSignature(folder = 'postpilot/videos') {
+const VIDEO_COMPRESSION_TRANSFORMATION = 'c_limit,w_1920,h_1080,q_auto:good,f_mp4';
+const IMAGE_COMPRESSION_TRANSFORMATION = 'c_limit,w_1280,h_720,q_auto:good,f_auto';
+
+export function getCloudinaryUploadSignature(
+  folder = 'postpilot/videos',
+  resourceType: 'video' | 'image' = 'video'
+) {
   const { cloudName, apiKey, apiSecret } = ensureConfigured();
   const timestamp = Math.round(Date.now() / 1000);
-  const signature = cloudinary.utils.api_sign_request({ timestamp, folder }, apiSecret);
-  return { cloudName, apiKey, timestamp, folder, signature };
+  const transformation =
+    resourceType === 'image' ? IMAGE_COMPRESSION_TRANSFORMATION : VIDEO_COMPRESSION_TRANSFORMATION;
+  const signature = cloudinary.utils.api_sign_request(
+    { timestamp, folder, transformation },
+    apiSecret
+  );
+  return { cloudName, apiKey, timestamp, folder, transformation, signature };
 }
 
 export async function uploadVideoBuffer(
@@ -47,6 +58,7 @@ export async function uploadVideoBuffer(
         resource_type: 'video',
         folder: 'postpilot/videos',
         public_id: `${Date.now()}-${filename.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
+        transformation: VIDEO_COMPRESSION_TRANSFORMATION,
       },
       (error, result) => {
         if (error || !result) {
@@ -76,6 +88,7 @@ export async function uploadImageBuffer(
         resource_type: 'image',
         folder: 'postpilot/thumbnails',
         public_id: `${Date.now()}-${filename.replace(/[^a-zA-Z0-9._-]/g, '_')}`,
+        transformation: IMAGE_COMPRESSION_TRANSFORMATION,
       },
       (error, result) => {
         if (error || !result) {

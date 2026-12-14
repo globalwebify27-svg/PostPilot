@@ -204,7 +204,9 @@ export default function Dashboard() {
     folder: string,
     onProgress?: (pct: number) => void
   ): Promise<{ assetId: string; url: string; durationSeconds?: number; fileSizeBytes?: number }> {
-    const sigRes = await fetch(`/api/cloudinary/signature?folder=${encodeURIComponent(folder)}`);
+    const sigRes = await fetch(
+      `/api/cloudinary/signature?folder=${encodeURIComponent(folder)}&resourceType=${resourceType}`
+    );
     if (!sigRes.ok) throw new Error('Could not get upload signature');
     const sig = await sigRes.json();
 
@@ -214,6 +216,9 @@ export default function Dashboard() {
     formData.append('timestamp', String(sig.timestamp));
     formData.append('signature', sig.signature);
     formData.append('folder', sig.folder);
+    if (sig.transformation) {
+      formData.append('transformation', sig.transformation);
+    }
 
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();

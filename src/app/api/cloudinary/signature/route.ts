@@ -10,7 +10,9 @@ export async function GET(req: NextRequest) {
 
   try {
     const folder = req.nextUrl.searchParams.get('folder') || 'postpilot/videos';
-    const sig = getCloudinaryUploadSignature(folder);
+    const resourceType =
+      req.nextUrl.searchParams.get('resourceType') === 'image' ? 'image' : 'video';
+    const sig = getCloudinaryUploadSignature(folder, resourceType);
     return NextResponse.json(sig);
   } catch (err) {
     return NextResponse.json(
