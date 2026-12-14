@@ -8,15 +8,15 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  Eye,
+  EyeOff,
   Link2,
   Loader2,
-  Lock,
   LogOut,
   RefreshCw,
   RotateCcw,
   Trash2,
   Upload,
-  Video as VideoIcon,
 } from 'lucide-react';
 import { PlatformIcon } from './PlatformIcon';
 
@@ -79,6 +79,7 @@ export default function Dashboard() {
   const [adminEmail, setAdminEmail] = useState<string | null>(null);
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
 
@@ -407,14 +408,13 @@ export default function Dashboard() {
           onSubmit={handleLogin}
           className="w-full max-w-sm space-y-5 rounded-3xl border border-slate-200 bg-white p-8 shadow-xl shadow-slate-200/60"
         >
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-md shadow-indigo-500/25">
-              <Lock className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold tracking-tight text-slate-900">PostPilot</h1>
-              <p className="text-xs text-slate-500">Sign in to your workspace</p>
-            </div>
+          <div className="flex flex-col items-center text-center">
+            <img
+              src="/logo.jpg"
+              alt="PostPilot"
+              className="h-28 w-auto object-contain mix-blend-multiply"
+            />
+            <p className="mt-1 text-xs text-slate-500">Sign in to your workspace</p>
           </div>
 
           {loginError && (
@@ -432,14 +432,24 @@ export default function Dashboard() {
               placeholder="Admin email"
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
             />
-            <input
-              type="password"
-              required
-              value={loginPassword}
-              onChange={(e) => setLoginPassword(e.target.value)}
-              placeholder="Password"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                placeholder="Password"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-4 pr-11 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 transition hover:text-slate-700"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
 
           <button
@@ -467,18 +477,17 @@ export default function Dashboard() {
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
       {/* Premium Light Header */}
       <header className="mb-7 flex items-center justify-between">
-        <div className="flex items-center gap-3.5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-md shadow-indigo-500/25">
-            <VideoIcon className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">PostPilot</h1>
-            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
-              <span
-                className={`h-2 w-2 rounded-full ${isHealthy ? 'bg-emerald-500' : 'bg-amber-500'}`}
-              />
-              {isHealthy ? 'All systems ready' : 'Checking connection'}
-            </div>
+        <div className="flex items-center gap-3">
+          <img
+            src="/logo.jpg"
+            alt="PostPilot"
+            className="h-16 w-auto object-contain mix-blend-multiply sm:h-20"
+          />
+          <div className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 shadow-sm">
+            <span
+              className={`h-2 w-2 rounded-full ${isHealthy ? 'bg-emerald-500' : 'bg-amber-500'}`}
+            />
+            {isHealthy ? 'Ready' : 'Checking'}
           </div>
         </div>
 
