@@ -20,8 +20,7 @@ export async function GET(req: NextRequest) {
     await connectToDatabase();
     const clientId = process.env.YOUTUBE_CLIENT_ID!;
     const clientSecret = process.env.YOUTUBE_CLIENT_SECRET!;
-    const redirectUri =
-      process.env.YOUTUBE_REDIRECT_URI || `${req.nextUrl.origin}/api/auth/youtube/callback`;
+    const redirectUri = `${req.nextUrl.origin}/api/auth/youtube/callback`;
 
     const oauth2Client = new google.auth.OAuth2(clientId, clientSecret, redirectUri);
     const { tokens } = await oauth2Client.getToken(code);

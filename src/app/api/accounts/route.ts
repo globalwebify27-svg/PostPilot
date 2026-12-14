@@ -8,7 +8,7 @@ import { connectToDatabase } from '@/lib/db/mongoose';
 export const dynamic = 'force-dynamic';
 
 const createAccountSchema = z.object({
-  platform: z.enum(['youtube', 'facebook', 'instagram']),
+  platform: z.enum(['youtube', 'facebook', 'instagram', 'linkedin', 'twitter']),
   accountName: z.string().min(1),
   externalAccountId: z.string().min(1),
   accessToken: z.string().optional(),

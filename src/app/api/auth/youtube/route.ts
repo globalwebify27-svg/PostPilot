@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
   const clientId = process.env.YOUTUBE_CLIENT_ID;
   const clientSecret = process.env.YOUTUBE_CLIENT_SECRET;
   const origin = req.nextUrl.origin;
-  const redirectUri = process.env.YOUTUBE_REDIRECT_URI || `${origin}/api/auth/youtube/callback`;
+  const redirectUri = `${origin}/api/auth/youtube/callback`;
 
   if (!clientId || !clientSecret) {
     return NextResponse.json(

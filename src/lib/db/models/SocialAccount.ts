@@ -1,6 +1,6 @@
 import mongoose, { Schema, Document, Model } from 'mongoose';
 
-export type SocialPlatform = 'youtube' | 'facebook' | 'instagram';
+export type SocialPlatform = 'youtube' | 'facebook' | 'instagram' | 'linkedin' | 'twitter';
 
 export interface ISocialAccount extends Document {
   platform: SocialPlatform;
@@ -19,7 +19,7 @@ const SocialAccountSchema = new Schema<ISocialAccount>(
   {
     platform: {
       type: String,
-      enum: ['youtube', 'facebook', 'instagram'],
+      enum: ['youtube', 'facebook', 'instagram', 'linkedin', 'twitter'],
       required: true,
       index: true,
     },

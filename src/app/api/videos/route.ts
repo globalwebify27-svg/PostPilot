@@ -11,7 +11,7 @@ import { executePublishTask } from '@/lib/services/publishing/executor';
 export const dynamic = 'force-dynamic';
 
 const platformConfigSchema = z.object({
-  platform: z.enum(['youtube', 'facebook', 'instagram']),
+  platform: z.enum(['youtube', 'facebook', 'instagram', 'linkedin', 'twitter']),
   socialAccountId: z.string().optional(),
   title: z.string().min(1),
   description: z.string().default(''),

@@ -42,7 +42,7 @@ const PublishingTaskSchema = new Schema<IPublishingTask>(
     socialAccountId: { type: Schema.Types.ObjectId, ref: 'SocialAccount' },
     platform: {
       type: String,
-      enum: ['youtube', 'facebook', 'instagram'],
+      enum: ['youtube', 'facebook', 'instagram', 'linkedin', 'twitter'],
       required: true,
       index: true,
     },
