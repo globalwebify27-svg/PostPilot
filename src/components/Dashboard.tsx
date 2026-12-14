@@ -12,7 +12,7 @@ import {
   EyeOff,
   Link2,
   Loader2,
-  LogOut,
+  Power,
   RefreshCw,
   RotateCcw,
   Trash2,
@@ -521,10 +521,11 @@ export default function Dashboard() {
           <button
             type="button"
             onClick={() => void handleLogout()}
-            className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-600 shadow-sm transition hover:bg-slate-50 hover:text-slate-900"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 shadow-sm transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
             title="Logout"
           >
-            <LogOut className="h-4 w-4" />
+            <Power className="h-4 w-4" />
+            <span>Logout</span>
           </button>
 
           {showNotifications && (
@@ -946,19 +947,36 @@ export default function Dashboard() {
               </a>
 
               <a
-                href="/api/auth/meta"
+                href="/api/auth/meta?target=facebook"
                 className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                  connectedFacebook && connectedInstagram
+                  connectedFacebook
                     ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                    : 'bg-sky-600 text-white shadow-sm hover:bg-sky-700'
+                    : 'bg-blue-600 text-white shadow-sm hover:bg-blue-700'
                 }`}
               >
-                {connectedFacebook && connectedInstagram ? (
+                {connectedFacebook ? (
                   <>
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Meta Connected (+ Add)
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Facebook Connected (+ Add)
                   </>
                 ) : (
-                  '+ Connect Facebook & Instagram'
+                  '+ Connect Facebook'
+                )}
+              </a>
+
+              <a
+                href="/api/auth/meta?target=instagram"
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                  connectedInstagram
+                    ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                    : 'bg-pink-600 text-white shadow-sm hover:bg-pink-700'
+                }`}
+              >
+                {connectedInstagram ? (
+                  <>
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Instagram Connected (+ Add)
+                  </>
+                ) : (
+                  '+ Connect Instagram'
                 )}
               </a>
 

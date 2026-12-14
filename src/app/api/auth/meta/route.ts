@@ -15,19 +15,24 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  const targetParam = req.nextUrl.searchParams.get('target');
+  const target =
+    targetParam === 'facebook' || targetParam === 'instagram' ? targetParam : 'both';
+
   const version = process.env.META_GRAPH_API_VERSION || 'v21.0';
   const redirectUri = `${req.nextUrl.origin}/api/auth/meta/callback`;
-  const scope = [
-    'pages_show_list',
-    'pages_read_engagement',
-    'pages_manage_posts',
-    'instagram_basic',
-    'instagram_content_publish',
-  ].join(',');
+  const scope =
+    target === 'facebook'
+      ? 'pages_show_list,pages_read_engagement,pages_manage_posts'
+      : target === 'instagram'
+      ? 'pages_show_list,instagram_basic,instagram_content_publish'
+      : 'pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish';
 
   const url = `https://www.facebook.com/${version}/dialog/oauth?client_id=${encodeURIComponent(
     appId
-  )}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${encodeURIComponent(scope)}&response_type=code`;
+  )}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${encodeURIComponent(
+    scope
+  )}&state=${encodeURIComponent(target)}&response_type=code`;
 
   return NextResponse.redirect(url);
 }

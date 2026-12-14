@@ -11,6 +11,7 @@ export async function GET(req: NextRequest) {
   if (auth.errorResponse) return auth.errorResponse;
 
   const code = req.nextUrl.searchParams.get('code');
+  const target = req.nextUrl.searchParams.get('state') || 'both';
   if (!code) {
     return NextResponse.redirect(new URL('/?oauth_error=missing_code', req.url));
   }
@@ -29,7 +30,10 @@ export async function GET(req: NextRequest) {
         appSecret
       )}&code=${encodeURIComponent(code)}`
     );
-    const tokenData = (await tokenRes.json()) as { access_token?: string; error?: { message?: string } };
+    const tokenData = (await tokenRes.json()) as {
+      access_token?: string;
+      error?: { message?: string };
+    };
     if (!tokenRes.ok || !tokenData.access_token) {
       throw new Error(tokenData.error?.message || 'Failed to exchange Meta OAuth code');
     }
@@ -48,20 +52,26 @@ export async function GET(req: NextRequest) {
       }>;
     };
 
-    for (const page of pagesData.data ?? []) {
-      await SocialAccount.findOneAndUpdate(
-        { platform: 'facebook', externalAccountId: page.id },
-        {
-          platform: 'facebook',
-          accountName: page.name,
-          externalAccountId: page.id,
-          accessToken: page.access_token,
-          isActive: true,
-        },
-        { upsert: true }
-      );
+    let fbCount = 0;
+    let igCount = 0;
 
-      if (page.instagram_business_account) {
+    for (const page of pagesData.data ?? []) {
+      if (target === 'facebook' || target === 'both') {
+        await SocialAccount.findOneAndUpdate(
+          { platform: 'facebook', externalAccountId: page.id },
+          {
+            platform: 'facebook',
+            accountName: page.name,
+            externalAccountId: page.id,
+            accessToken: page.access_token,
+            isActive: true,
+          },
+          { upsert: true }
+        );
+        fbCount++;
+      }
+
+      if ((target === 'instagram' || target === 'both') && page.instagram_business_account) {
         const ig = page.instagram_business_account;
         await SocialAccount.findOneAndUpdate(
           { platform: 'instagram', externalAccountId: ig.id },
@@ -74,21 +84,30 @@ export async function GET(req: NextRequest) {
           },
           { upsert: true }
         );
+        igCount++;
       }
     }
 
     await Notification.create({
       type: 'account_connected',
-      title: 'Meta Accounts Connected',
-      message: `Synced ${pagesData.data?.length ?? 0} Facebook Page(s) and linked Instagram accounts.`,
-      platform: 'facebook',
+      title:
+        target === 'facebook'
+          ? 'Facebook Connected'
+          : target === 'instagram'
+          ? 'Instagram Connected'
+          : 'Meta Accounts Connected',
+      message:
+        target === 'facebook'
+          ? `Connected ${fbCount} Facebook Page(s).`
+          : target === 'instagram'
+          ? `Connected ${igCount} Instagram Professional account(s).`
+          : `Synced ${fbCount} Facebook Page(s) and ${igCount} Instagram account(s).`,
+      platform: target === 'instagram' ? 'instagram' : 'facebook',
     });
 
-    return NextResponse.redirect(new URL('/?oauth_success=meta', req.url));
+    return NextResponse.redirect(new URL(`/?oauth_success=${target}`, req.url));
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Meta OAuth failed';
-    return NextResponse.redirect(
-      new URL(`/?oauth_error=${encodeURIComponent(msg)}`, req.url)
-    );
+    return NextResponse.redirect(new URL(`/?oauth_error=${encodeURIComponent(msg)}`, req.url));
   }
 }
