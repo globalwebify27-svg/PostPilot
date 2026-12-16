@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
     appId
   )}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${encodeURIComponent(
     scope
-  )}&state=${encodeURIComponent(target)}&response_type=code`;
+  )}&state=${encodeURIComponent(target)}&auth_type=rerequest&response_type=code`;
 
   return NextResponse.redirect(url);
 }

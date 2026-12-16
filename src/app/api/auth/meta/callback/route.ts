@@ -64,29 +64,41 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const pagesRes = await fetch(
-      `https://graph.facebook.com/${version}/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&access_token=${encodeURIComponent(
-        userAccessToken
-      )}`
-    );
-    const pagesData = (await pagesRes.json()) as {
-      data?: Array<{
-        id: string;
-        name: string;
-        access_token: string;
-        instagram_business_account?: { id: string; username?: string };
-      }>;
-      error?: { message?: string };
+    type MetaPageItem = {
+      id: string;
+      name: string;
+      access_token: string;
+      instagram_business_account?: { id: string; username?: string };
     };
 
-    if (!pagesRes.ok || pagesData.error) {
-      throw new Error(pagesData.error?.message || 'Failed to fetch Facebook Pages from Meta');
+    const allPages: MetaPageItem[] = [];
+    let nextUrl: string | undefined =
+      `https://graph.facebook.com/${version}/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&limit=100&access_token=${encodeURIComponent(
+        userAccessToken
+      )}`;
+
+    while (nextUrl) {
+      const pagesRes = await fetch(nextUrl);
+      const pagesData = (await pagesRes.json()) as {
+        data?: MetaPageItem[];
+        paging?: { next?: string };
+        error?: { message?: string };
+      };
+
+      if (!pagesRes.ok || pagesData.error) {
+        throw new Error(pagesData.error?.message || 'Failed to fetch Facebook Pages from Meta');
+      }
+
+      if (pagesData.data?.length) {
+        allPages.push(...pagesData.data);
+      }
+      nextUrl = pagesData.paging?.next;
     }
 
     let fbCount = 0;
     let igCount = 0;
 
-    for (const page of pagesData.data ?? []) {
+    for (const page of allPages) {
       if (target === 'facebook' || target === 'both') {
         await SocialAccount.findOneAndUpdate(
           { platform: 'facebook', externalAccountId: page.id },
