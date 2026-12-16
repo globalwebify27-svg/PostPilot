@@ -2,9 +2,12 @@ import mongoose, { Schema, Document, Model } from 'mongoose';
 
 export type VideoStorageStatus = 'stored' | 'deleting' | 'deleted' | 'missing';
 
+export type MediaType = 'video' | 'image';
+
 export interface IVideo extends Document {
   title: string;
   originalFilename?: string;
+  mediaType: MediaType;
   cloudinaryAssetId: string;
   cloudinaryUrl: string;
   thumbnailUrl?: string;
@@ -23,6 +26,7 @@ const VideoSchema = new Schema<IVideo>(
   {
     title: { type: String, required: true, trim: true },
     originalFilename: { type: String, trim: true },
+    mediaType: { type: String, enum: ['video', 'image'], default: 'video' },
     cloudinaryAssetId: { type: String, required: true, unique: true, index: true },
     cloudinaryUrl: { type: String, required: true },
     thumbnailUrl: { type: String },

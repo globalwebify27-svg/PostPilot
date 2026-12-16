@@ -106,11 +106,14 @@ export interface CloudinaryDeleteResult {
   rawResult?: string;
 }
 
-export async function deleteCloudinaryVideo(assetId: string): Promise<CloudinaryDeleteResult> {
+export async function deleteCloudinaryVideo(
+  assetId: string,
+  resourceType: 'video' | 'image' = 'video'
+): Promise<CloudinaryDeleteResult> {
   ensureConfigured();
 
   const response = await cloudinary.uploader.destroy(assetId, {
-    resource_type: 'video',
+    resource_type: resourceType,
     invalidate: true,
   });
 

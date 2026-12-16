@@ -23,6 +23,7 @@ import { PlatformIcon } from './PlatformIcon';
 interface VideoRecord {
   _id: string;
   title: string;
+  mediaType?: 'video' | 'image';
   cloudinaryAssetId: string;
   cloudinaryUrl: string;
   storageStatus: 'stored' | 'deleting' | 'deleted' | 'missing';
@@ -100,6 +101,7 @@ export default function Dashboard() {
   const [videoTitle, setVideoTitle] = useState('');
   const [commonDescription, setCommonDescription] = useState('');
   const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [mediaType, setMediaType] = useState<'video' | 'image'>('video');
   const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
@@ -265,15 +267,15 @@ export default function Dashboard() {
     setFeedback(null);
 
     if (!videoFile) {
-      setFeedback({ type: 'err', text: 'Please select a video file first.' });
+      setFeedback({ type: 'err', text: 'Please select a video or photo file first.' });
       return;
     }
 
     const activePlatforms = (Object.keys(selectedPlatforms) as PlatformKey[]).filter(
-      (p) => selectedPlatforms[p]
+      (p) => selectedPlatforms[p] && !(mediaType === 'image' && p === 'youtube')
     );
     if (activePlatforms.length === 0) {
-      setFeedback({ type: 'err', text: 'Please select at least one platform.' });
+      setFeedback({ type: 'err', text: 'Please select at least one supported platform.' });
       return;
     }
 
@@ -283,8 +285,8 @@ export default function Dashboard() {
     try {
       const uploaded = await uploadDirectToCloudinary(
         videoFile,
-        'video',
-        'postpilot/videos',
+        mediaType,
+        mediaType === 'image' ? 'postpilot/photos' : 'postpilot/videos',
         (pct) => setUploadProgress(pct)
       );
 
@@ -328,6 +330,7 @@ export default function Dashboard() {
         body: JSON.stringify({
           title: videoTitle || videoFile.name,
           originalFilename: videoFile.name,
+          mediaType,
           cloudinaryAssetId: uploaded.assetId,
           cloudinaryUrl: uploaded.url,
           thumbnailUrl,
@@ -574,8 +577,8 @@ export default function Dashboard() {
       <nav className="mb-6 flex gap-1.5 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1.5">
         {(
           [
-            { id: 'publish', label: 'Publish Video' },
-            { id: 'history', label: `Videos & History (${videos.length})` },
+            { id: 'publish', label: 'Publish Post' },
+            { id: 'history', label: `Posts & History (${videos.length})` },
             { id: 'accounts', label: `Accounts (${accounts.length})` },
           ] as const
         ).map((tab) => (
@@ -619,32 +622,51 @@ export default function Dashboard() {
         >
           <div>
             <label className="mb-2 block text-sm font-semibold text-slate-800">
-              1. Choose Video
+              1. Choose Video or Photo
             </label>
             <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/70 p-7 text-center transition hover:border-indigo-400 hover:bg-indigo-50/30">
               <div className="mb-2.5 flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
                 <Upload className="h-5 w-5" />
               </div>
               <span className="text-sm font-medium text-slate-700">
-                {videoFile ? videoFile.name : 'Click to select a video file (.mp4, .mov)'}
+                {videoFile
+                  ? `${videoFile.name} (${mediaType === 'image' ? 'Photo' : 'Video'})`
+                  : 'Click to select a video (.mp4, .mov) or photo (.jpg, .png)'}
               </span>
               <span className="mt-1 text-xs text-slate-400">
-                Uploaded securely to Cloudinary
+                Automatically compressed & uploaded to Cloudinary
               </span>
               <input
                 type="file"
-                accept="video/*"
-                onChange={(e) => setVideoFile(e.target.files?.[0] ?? null)}
+                accept="video/*,image/*"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] ?? null;
+                  setVideoFile(file);
+                  if (file) {
+                    const isImg = file.type.startsWith('image/');
+                    setMediaType(isImg ? 'image' : 'video');
+                    if (isImg) {
+                      setSelectedPlatforms((prev) => ({ ...prev, youtube: false }));
+                    }
+                  }
+                }}
                 className="hidden"
               />
             </label>
-            {videoPreviewUrl && (
-              <video
-                src={videoPreviewUrl}
-                controls
-                className="mt-3 max-h-60 w-full rounded-2xl border border-slate-200 bg-black"
-              />
-            )}
+            {videoPreviewUrl &&
+              (mediaType === 'image' ? (
+                <img
+                  src={videoPreviewUrl}
+                  alt="Preview"
+                  className="mt-3 max-h-60 w-full rounded-2xl border border-slate-200 bg-slate-100 object-contain"
+                />
+              ) : (
+                <video
+                  src={videoPreviewUrl}
+                  controls
+                  className="mt-3 max-h-60 w-full rounded-2xl border border-slate-200 bg-black"
+                />
+              ))}
           </div>
 
           <div className="space-y-3">
@@ -677,28 +699,36 @@ export default function Dashboard() {
                 (p) => {
                   const active = selectedPlatforms[p];
                   const connected = isPlatformConnected(p);
+                  const disabledForPhoto = mediaType === 'image' && p === 'youtube';
                   return (
                     <button
                       key={p}
                       type="button"
+                      disabled={disabledForPhoto}
                       onClick={() =>
                         setSelectedPlatforms((prev) => ({ ...prev, [p]: !prev[p] }))
                       }
                       className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-medium capitalize transition ${
-                        active
+                        disabledForPhoto
+                          ? 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300'
+                          : active
                           ? 'border-indigo-500 bg-indigo-50 text-indigo-700 shadow-sm'
                           : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
                       }`}
                     >
                       <PlatformIcon platform={p} className="h-4 w-4" />
                       <span>
-                        {active ? '✓ ' : ''}
+                        {active && !disabledForPhoto ? '✓ ' : ''}
                         {p === 'twitter' ? 'Twitter (X)' : p}
                       </span>
-                      {connected && (
-                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                          Connected
-                        </span>
+                      {disabledForPhoto ? (
+                        <span className="text-[10px] text-slate-400">Video only</span>
+                      ) : (
+                        connected && (
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                            Connected
+                          </span>
+                        )
                       )}
                     </button>
                   );

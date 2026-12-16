@@ -23,9 +23,15 @@ export class TwitterPublisher implements PlatformPublisher {
     }
     const videoBuffer = Buffer.from(await videoRes.arrayBuffer());
 
+    const isImage = input.mediaType === 'image';
+    const mediaMime = isImage ? 'image/jpeg' : 'video/mp4';
+    const mediaCategory = isImage ? 'tweet_image' : 'tweet_video';
+
     // 1. INIT chunked media upload (v1.1 upload endpoint supports OAuth 2.0 Bearer with media.write)
     const initRes = await fetch(
-      `https://upload.twitter.com/1.1/media/upload.json?command=INIT&total_bytes=${videoBuffer.length}&media_type=video/mp4&media_category=tweet_video`,
+      `https://upload.twitter.com/1.1/media/upload.json?command=INIT&total_bytes=${videoBuffer.length}&media_type=${encodeURIComponent(
+        mediaMime
+      )}&media_category=${mediaCategory}`,
       {
         method: 'POST',
         headers: { Authorization: `Bearer ${accessToken}` },
@@ -42,7 +48,11 @@ export class TwitterPublisher implements PlatformPublisher {
     form.append('command', 'APPEND');
     form.append('media_id', mediaId);
     form.append('segment_index', '0');
-    form.append('media', new Blob([videoBuffer], { type: 'video/mp4' }), 'video.mp4');
+    form.append(
+      'media',
+      new Blob([videoBuffer], { type: mediaMime }),
+      isImage ? 'photo.jpg' : 'video.mp4'
+    );
 
     const appendRes = await fetch('https://upload.twitter.com/1.1/media/upload.json', {
       method: 'POST',

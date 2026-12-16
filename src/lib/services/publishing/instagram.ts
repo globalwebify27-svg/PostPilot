@@ -29,15 +29,24 @@ export class InstagramPublisher implements PlatformPublisher {
     const baseCaption = input.caption || input.description || input.title;
     const fullCaption = [baseCaption, tagsText].filter(Boolean).join('\n\n');
 
+    const containerParams: Record<string, string> =
+      input.mediaType === 'image'
+        ? {
+            image_url: input.videoUrl,
+            caption: fullCaption,
+            access_token: accessToken,
+          }
+        : {
+            media_type: 'REELS',
+            video_url: input.videoUrl,
+            caption: fullCaption,
+            access_token: accessToken,
+          };
+
     const createRes = await fetch(`https://graph.facebook.com/${version}/${igUserId}/media`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        media_type: 'REELS',
-        video_url: input.videoUrl,
-        caption: fullCaption,
-        access_token: accessToken,
-      }).toString(),
+      body: new URLSearchParams(containerParams).toString(),
     });
 
     const createData = (await createRes.json()) as { id?: string; error?: { message?: string } };
@@ -94,7 +103,10 @@ export class InstagramPublisher implements PlatformPublisher {
 
     return {
       platformPostId: publishData.id,
-      publishedUrl: `https://www.instagram.com/reel/${publishData.id}/`,
+      publishedUrl:
+        input.mediaType === 'image'
+          ? `https://www.instagram.com/p/${publishData.id}/`
+          : `https://www.instagram.com/reel/${publishData.id}/`,
     };
   }
 }

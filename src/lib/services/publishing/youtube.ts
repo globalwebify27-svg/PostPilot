@@ -4,6 +4,9 @@ import type { PlatformPublisher, PublishInput, PublishResult } from './types';
 
 export class YouTubePublisher implements PlatformPublisher {
   async publish(input: PublishInput): Promise<PublishResult> {
+    if (input.mediaType === 'image') {
+      throw new Error('YouTube only supports video uploads (not standalone photos)');
+    }
     const clientId = process.env.YOUTUBE_CLIENT_ID;
     const clientSecret = process.env.YOUTUBE_CLIENT_SECRET;
     const redirectUri = process.env.YOUTUBE_REDIRECT_URI;

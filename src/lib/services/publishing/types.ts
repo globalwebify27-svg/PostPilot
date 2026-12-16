@@ -3,6 +3,7 @@ import type { ISocialAccount, SocialPlatform } from '../../db/models/SocialAccou
 
 export interface PublishInput {
   platform: SocialPlatform;
+  mediaType?: 'video' | 'image';
   videoUrl: string;
   title: string;
   description: string;

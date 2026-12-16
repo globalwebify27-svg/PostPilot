@@ -78,6 +78,7 @@ export async function executePublishTask(
     const result = await dispatchPublish(
       {
         platform: task.platform,
+        mediaType: video.mediaType ?? 'video',
         videoUrl: video.cloudinaryUrl,
         title: task.title,
         description: task.description,

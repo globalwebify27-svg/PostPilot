@@ -6,7 +6,10 @@ import { deleteCloudinaryVideo } from './cloudinary';
 
 export async function manualDeleteVideo(
   videoId: string,
-  deleteFromCloud: (assetId: string) => Promise<{ status: 'deleted' | 'missing' }> = deleteCloudinaryVideo
+  deleteFromCloud: (
+    assetId: string,
+    resourceType?: 'video' | 'image'
+  ) => Promise<{ status: 'deleted' | 'missing' }> = deleteCloudinaryVideo
 ): Promise<{ storageStatus: 'deleted' | 'missing' }> {
   const video = await Video.findById(videoId);
   if (!video) {
@@ -25,7 +28,10 @@ export async function manualDeleteVideo(
 
   let finalStatus: 'deleted' | 'missing' = 'deleted';
   if (video.storageStatus === 'stored' || video.storageStatus === 'deleting') {
-    const cloudResult = await deleteFromCloud(video.cloudinaryAssetId);
+    const cloudResult = await deleteFromCloud(
+      video.cloudinaryAssetId,
+      video.mediaType === 'image' ? 'image' : 'video'
+    );
     finalStatus = cloudResult.status;
   } else if (video.storageStatus === 'missing') {
     finalStatus = 'missing';

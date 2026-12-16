@@ -25,6 +25,28 @@ export class FacebookPublisher implements PlatformPublisher {
     const baseDescription = input.description || input.caption;
     const fullDescription = [baseDescription, tagsText].filter(Boolean).join('\n\n');
 
+    if (input.mediaType === 'image') {
+      const photoRes = await fetch(`https://graph.facebook.com/${version}/${pageId}/photos`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          url: input.videoUrl,
+          caption: [input.title, fullDescription].filter(Boolean).join('\n\n'),
+          access_token: accessToken,
+        }).toString(),
+      });
+      const photoData = (await photoRes.json()) as { id?: string; error?: { message?: string } };
+      if (!photoRes.ok || !photoData.id) {
+        throw new Error(
+          `Facebook Graph API photo error (${photoRes.status}): ${photoData.error?.message ?? JSON.stringify(photoData)}`
+        );
+      }
+      return {
+        platformPostId: photoData.id,
+        publishedUrl: `https://www.facebook.com/photo/?fbid=${photoData.id}`,
+      };
+    }
+
     const endpoint = `https://graph.facebook.com/${version}/${pageId}/videos`;
     const body = new URLSearchParams({
       file_url: input.videoUrl,

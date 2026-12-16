@@ -25,7 +25,9 @@ export class LinkedInPublisher implements PlatformPublisher {
     }
     const videoBuffer = Buffer.from(await videoRes.arrayBuffer());
 
-    // 1. Register video upload
+    const isImage = input.mediaType === 'image';
+
+    // 1. Register upload
     const registerRes = await fetch('https://api.linkedin.com/v2/assets?action=registerUpload', {
       method: 'POST',
       headers: {
@@ -34,7 +36,11 @@ export class LinkedInPublisher implements PlatformPublisher {
       },
       body: JSON.stringify({
         registerUploadRequest: {
-          recipes: ['urn:li:digitalmediaRecipe:feedshare-video'],
+          recipes: [
+            isImage
+              ? 'urn:li:digitalmediaRecipe:feedshare-image'
+              : 'urn:li:digitalmediaRecipe:feedshare-video',
+          ],
           owner: authorUrn,
           serviceRelationships: [
             { relationshipType: 'OWNER', identifier: 'urn:li:userGeneratedContent' },
@@ -95,7 +101,7 @@ export class LinkedInPublisher implements PlatformPublisher {
         specificContent: {
           'com.linkedin.ugc.ShareContent': {
             shareCommentary: { text },
-            shareMediaCategory: 'VIDEO',
+            shareMediaCategory: isImage ? 'IMAGE' : 'VIDEO',
             media: [{ status: 'READY', media: assetUrn, title: { text: input.title } }],
           },
         },

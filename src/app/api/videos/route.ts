@@ -26,6 +26,7 @@ const platformConfigSchema = z.object({
 const createVideoSchema = z.object({
   title: z.string().min(1),
   originalFilename: z.string().optional(),
+  mediaType: z.enum(['video', 'image']).default('video'),
   cloudinaryAssetId: z.string().min(1),
   cloudinaryUrl: z.string().url(),
   thumbnailUrl: z.string().url().optional(),
@@ -104,6 +105,7 @@ export async function POST(req: NextRequest) {
     const video = await Video.create({
       title: payload.title,
       originalFilename: payload.originalFilename,
+      mediaType: payload.mediaType,
       cloudinaryAssetId: payload.cloudinaryAssetId,
       cloudinaryUrl: payload.cloudinaryUrl,
       thumbnailUrl: payload.thumbnailUrl,

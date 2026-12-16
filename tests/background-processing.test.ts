@@ -122,7 +122,7 @@ describe('PostPilot Direct Publishing & Manual Delete', () => {
     const mockDelete = vi.fn().mockResolvedValue({ status: 'deleted' });
     const delRes = await manualDeleteVideo(video._id.toString(), mockDelete);
     expect(delRes.storageStatus).toBe('deleted');
-    expect(mockDelete).toHaveBeenCalledWith(video.cloudinaryAssetId);
+    expect(mockDelete).toHaveBeenCalledWith(video.cloudinaryAssetId, 'video');
 
     const updatedVideo = await Video.findById(video._id);
     expect(updatedVideo?.storageStatus).toBe('deleted');
