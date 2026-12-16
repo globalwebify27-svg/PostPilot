@@ -23,10 +23,10 @@ export async function GET(req: NextRequest) {
   const redirectUri = `${req.nextUrl.origin}/api/auth/meta/callback`;
   const scope =
     target === 'facebook'
-      ? 'pages_show_list,pages_read_engagement,pages_manage_posts'
+      ? 'pages_show_list,pages_read_engagement,pages_manage_posts,business_management'
       : target === 'instagram'
-      ? 'pages_show_list,instagram_basic,instagram_content_publish'
-      : 'pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish';
+      ? 'pages_show_list,instagram_basic,instagram_content_publish,business_management'
+      : 'pages_show_list,pages_read_engagement,pages_manage_posts,instagram_basic,instagram_content_publish,business_management';
 
   const url = `https://www.facebook.com/${version}/dialog/oauth?client_id=${encodeURIComponent(
     appId

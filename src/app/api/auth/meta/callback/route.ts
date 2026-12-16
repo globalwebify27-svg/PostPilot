@@ -95,6 +95,37 @@ export async function GET(req: NextRequest) {
       nextUrl = pagesData.paging?.next;
     }
 
+    // Fallback: also check Business Portfolio owned/client pages (e.g. Global Awaaz under Shakti Singh)
+    try {
+      const bizRes = await fetch(
+        `https://graph.facebook.com/${version}/me/businesses?fields=id,name,owned_pages.limit(100){id,name,access_token,instagram_business_account{id,username}},client_pages.limit(100){id,name,access_token,instagram_business_account{id,username}}&access_token=${encodeURIComponent(
+          userAccessToken
+        )}`
+      );
+      if (bizRes.ok) {
+        const bizData = (await bizRes.json()) as {
+          data?: Array<{
+            owned_pages?: { data?: MetaPageItem[] };
+            client_pages?: { data?: MetaPageItem[] };
+          }>;
+        };
+        const seenIds = new Set(allPages.map((p) => p.id));
+        for (const biz of bizData.data ?? []) {
+          for (const p of [
+            ...(biz.owned_pages?.data ?? []),
+            ...(biz.client_pages?.data ?? []),
+          ]) {
+            if (p.id && p.access_token && !seenIds.has(p.id)) {
+              seenIds.add(p.id);
+              allPages.push(p);
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignore business fallback errors if user has no business portfolio
+    }
+
     let fbCount = 0;
     let igCount = 0;
 
