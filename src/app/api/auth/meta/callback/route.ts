@@ -12,6 +12,16 @@ export async function GET(req: NextRequest) {
 
   const code = req.nextUrl.searchParams.get('code');
   const target = req.nextUrl.searchParams.get('state') || 'both';
+  const oauthErrorDesc =
+    req.nextUrl.searchParams.get('error_description') ||
+    req.nextUrl.searchParams.get('error_message');
+
+  if (oauthErrorDesc) {
+    return NextResponse.redirect(
+      new URL(`/?oauth_error=${encodeURIComponent(oauthErrorDesc)}`, req.url)
+    );
+  }
+
   if (!code) {
     return NextResponse.redirect(new URL('/?oauth_error=missing_code', req.url));
   }
@@ -38,9 +48,25 @@ export async function GET(req: NextRequest) {
       throw new Error(tokenData.error?.message || 'Failed to exchange Meta OAuth code');
     }
 
+    // Exchange for long-lived user token so Page tokens don't expire in 1 hour
+    let userAccessToken = tokenData.access_token;
+    const longLivedRes = await fetch(
+      `https://graph.facebook.com/${version}/oauth/access_token?grant_type=fb_exchange_token&client_id=${encodeURIComponent(
+        appId
+      )}&client_secret=${encodeURIComponent(appSecret)}&fb_exchange_token=${encodeURIComponent(
+        tokenData.access_token
+      )}`
+    );
+    if (longLivedRes.ok) {
+      const longLivedData = (await longLivedRes.json()) as { access_token?: string };
+      if (longLivedData.access_token) {
+        userAccessToken = longLivedData.access_token;
+      }
+    }
+
     const pagesRes = await fetch(
       `https://graph.facebook.com/${version}/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&access_token=${encodeURIComponent(
-        tokenData.access_token
+        userAccessToken
       )}`
     );
     const pagesData = (await pagesRes.json()) as {
@@ -50,7 +76,12 @@ export async function GET(req: NextRequest) {
         access_token: string;
         instagram_business_account?: { id: string; username?: string };
       }>;
+      error?: { message?: string };
     };
+
+    if (!pagesRes.ok || pagesData.error) {
+      throw new Error(pagesData.error?.message || 'Failed to fetch Facebook Pages from Meta');
+    }
 
     let fbCount = 0;
     let igCount = 0;
@@ -86,6 +117,16 @@ export async function GET(req: NextRequest) {
         );
         igCount++;
       }
+    }
+
+    if ((target === 'facebook' && fbCount === 0) || (target === 'instagram' && igCount === 0)) {
+      const hint =
+        target === 'instagram'
+          ? 'Facebook login succeeded, but 0 Instagram Professional accounts were found. Make sure you selected your Facebook Page during login and that your Instagram Business/Creator account is linked to it.'
+          : 'Facebook login succeeded, but 0 Facebook Pages were returned. During Facebook login, click "Edit access" / "Opt in to current Pages" and select your Page.';
+      return NextResponse.redirect(
+        new URL(`/?oauth_error=${encodeURIComponent(hint)}`, req.url)
+      );
     }
 
     await Notification.create({

@@ -147,6 +147,19 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const oauthErr = params.get('oauth_error');
+    const oauthOk = params.get('oauth_success');
+    if (oauthErr) {
+      setFeedback({ type: 'err', text: oauthErr });
+      setActiveTab('accounts');
+      window.history.replaceState({}, '', window.location.pathname);
+    } else if (oauthOk) {
+      setFeedback({ type: 'ok', text: `Successfully connected ${oauthOk}!` });
+      setActiveTab('accounts');
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
     async function checkSession() {
       try {
         const res = await fetch('/api/auth/me', { cache: 'no-store' });
