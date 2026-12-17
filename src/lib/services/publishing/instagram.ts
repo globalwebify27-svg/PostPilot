@@ -60,7 +60,7 @@ export class InstagramPublisher implements PlatformPublisher {
     const containerId = createData.id;
 
     let ready = false;
-    for (let attempt = 0; attempt < 25; attempt++) {
+    for (let attempt = 0; attempt < 35; attempt++) {
       const statusRes = await fetch(
         `https://graph.facebook.com/${version}/${containerId}?fields=status_code&access_token=${encodeURIComponent(accessToken)}`
       );
@@ -80,7 +80,7 @@ export class InstagramPublisher implements PlatformPublisher {
           }`
         );
       }
-      await sleep(2000);
+      await sleep(1500);
     }
 
     if (!ready) {

@@ -34,10 +34,15 @@ export async function executePublishTask(
     };
   }
 
+  const isStaleProcessing =
+    existing.status === 'processing' &&
+    existing.updatedAt instanceof Date &&
+    Date.now() - existing.updatedAt.getTime() > 90_000;
+
   const task = await PublishingTask.findOneAndUpdate(
     {
       _id: taskId,
-      status: { $in: ['pending', 'failed'] },
+      status: isStaleProcessing ? { $in: ['pending', 'failed', 'processing'] } : { $in: ['pending', 'failed'] },
       platformPostId: null,
     },
     { $set: { status: 'processing', lastError: null } },

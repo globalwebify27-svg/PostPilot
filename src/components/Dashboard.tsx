@@ -190,6 +190,17 @@ export default function Dashboard() {
     void checkSession();
   }, [loadDashboard]);
 
+  // Auto-refresh live task status while any task is pending or processing
+  useEffect(() => {
+    if (!adminEmail) return;
+    const hasActive = tasks.some((t) => t.status === 'pending' || t.status === 'processing');
+    if (!hasActive) return;
+    const timer = setInterval(() => {
+      void loadDashboard();
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [adminEmail, tasks, loadDashboard]);
+
   useEffect(() => {
     if (!videoFile) {
       setVideoPreviewUrl(null);
@@ -383,31 +394,38 @@ export default function Dashboard() {
     setUploadProgress(0);
 
     try {
-      const uploaded = await uploadDirectToCloudinary(
-        videoFile,
-        mediaType,
-        mediaType === 'image' ? 'postpilot/photos' : 'postpilot/videos',
-        (pct) => setUploadProgress(pct),
-        aspectRatio
+      const neededRatios = Array.from(
+        new Set(activePlatforms.map((p) => channelRatios[p]))
       );
+      const ratioFiles: Array<{ ratio: AspectRatioOption; file: File }> = [];
+      for (const r of neededRatios) {
+        const f = thumbnailsByRatio[r] || thumbnailFile;
+        if (f) ratioFiles.push({ ratio: r, file: f });
+      }
+
+      // Upload main media + all needed thumbnails concurrently
+      const [uploaded, ...thumbResults] = await Promise.all([
+        uploadDirectToCloudinary(
+          videoFile,
+          mediaType,
+          mediaType === 'image' ? 'postpilot/photos' : 'postpilot/videos',
+          (pct) => setUploadProgress(pct),
+          aspectRatio
+        ),
+        ...ratioFiles.map(async ({ ratio: r, file: f }) => ({
+          ratio: r,
+          res: await uploadDirectToCloudinary(f, 'image', 'postpilot/thumbnails'),
+        })),
+      ]);
 
       let thumbnailUrl: string | undefined;
       let thumbnailAssetId: string | undefined;
       const uploadedThumbByRatio: Partial<Record<AspectRatioOption, string>> = {};
-
-      // Upload each unique selected ratio thumbnail once
-      const neededRatios = Array.from(
-        new Set(activePlatforms.map((p) => channelRatios[p]))
-      );
-      for (const r of neededRatios) {
-        const f = thumbnailsByRatio[r] || thumbnailFile;
-        if (f) {
-          const thumb = await uploadDirectToCloudinary(f, 'image', 'postpilot/thumbnails');
-          uploadedThumbByRatio[r] = thumb.url;
-          if (!thumbnailUrl) {
-            thumbnailUrl = thumb.url;
-            thumbnailAssetId = thumb.assetId;
-          }
+      for (const item of thumbResults) {
+        uploadedThumbByRatio[item.ratio] = item.res.url;
+        if (!thumbnailUrl) {
+          thumbnailUrl = item.res.url;
+          thumbnailAssetId = item.res.assetId;
         }
       }
 
@@ -450,6 +468,7 @@ export default function Dashboard() {
           thumbnailAssetId,
           durationSeconds: uploaded.durationSeconds,
           fileSizeBytes: uploaded.fileSizeBytes,
+          deferPublish: true,
           platforms: platformsPayload,
         }),
       });
@@ -457,15 +476,11 @@ export default function Dashboard() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to publish');
 
-      const succeeded = (data.results ?? []).filter((r: { status: string }) => r.status === 'published').length;
-      const failed = (data.results ?? []).filter((r: { status: string }) => r.status === 'failed').length;
+      const createdTasks: Array<{ _id: string; platform: string }> = data.tasks ?? [];
 
       setFeedback({
-        type: failed > 0 ? 'err' : 'ok',
-        text:
-          failed > 0
-            ? `Published to ${succeeded} platform(s), ${failed} failed. Check History tab.`
-            : `Published successfully to ${succeeded} platform(s)!`,
+        type: 'ok',
+        text: `Uploaded! Publishing to ${createdTasks.length} platform(s) in parallel...`,
       });
 
       setVideoTitle('');
@@ -476,6 +491,17 @@ export default function Dashboard() {
       setSocialHashtags('');
       setActiveTab('history');
       await loadDashboard();
+
+      // Trigger each platform independently so each gets its own 60s execution window
+      void Promise.all(
+        createdTasks.map(async (t) => {
+          try {
+            await fetch(`/api/tasks/${t._id}/retry`, { method: 'POST' });
+          } finally {
+            await loadDashboard();
+          }
+        })
+      );
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -489,6 +515,9 @@ export default function Dashboard() {
 
   async function handleRetry(taskId: string) {
     setFeedback(null);
+    setTasks((prev) =>
+      prev.map((t) => (t._id === taskId ? { ...t, status: 'processing', lastError: null } : t))
+    );
     const res = await fetch(`/api/tasks/${taskId}/retry`, { method: 'POST' });
     const data = await res.json();
     setFeedback(

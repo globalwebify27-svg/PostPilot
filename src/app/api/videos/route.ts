@@ -33,6 +33,7 @@ const createVideoSchema = z.object({
   thumbnailAssetId: z.string().optional(),
   durationSeconds: z.number().optional(),
   fileSizeBytes: z.number().optional(),
+  deferPublish: z.boolean().optional(),
   platforms: z.array(platformConfigSchema).min(1),
 });
 
@@ -44,6 +45,19 @@ export async function GET() {
 
   try {
     await connectToDatabase();
+
+    // Auto-recover tasks stuck in 'processing' for > 90s (e.g. serverless timeout)
+    const staleCutoff = new Date(Date.now() - 90_000);
+    await PublishingTask.updateMany(
+      { status: 'processing', updatedAt: { $lt: staleCutoff } },
+      {
+        $set: {
+          status: 'failed',
+          lastError: 'Timed out while processing — click Retry',
+        },
+      }
+    );
+
     const [videos, tasks] = await Promise.all([
       Video.find().sort({ createdAt: -1 }).lean(),
       PublishingTask.find().sort({ createdAt: -1 }).lean(),
@@ -145,6 +159,10 @@ export async function POST(req: NextRequest) {
         });
       })
     );
+
+    if (payload.deferPublish) {
+      return NextResponse.json({ video, tasks: createdTasks, results: [] }, { status: 201 });
+    }
 
     const results = await Promise.all(
       createdTasks.map((task) => executePublishTask(task._id.toString()))
