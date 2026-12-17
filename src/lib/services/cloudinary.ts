@@ -29,7 +29,7 @@ export interface CloudinaryUploadResult {
 }
 
 const VIDEO_COMPRESSION_TRANSFORMATION = 'c_limit,w_1920,h_1080,q_auto:good,f_mp4';
-const IMAGE_COMPRESSION_TRANSFORMATION = 'c_limit,w_1280,h_1350,q_auto:good,f_auto';
+const IMAGE_COMPRESSION_TRANSFORMATION = 'c_limit,w_1920,h_1920,q_auto:good,f_jpg';
 
 export function getCloudinaryUploadSignature(
   folder = 'postpilot/videos',
