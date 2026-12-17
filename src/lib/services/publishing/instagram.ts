@@ -60,7 +60,7 @@ export class InstagramPublisher implements PlatformPublisher {
     const containerId = createData.id;
 
     let ready = false;
-    for (let attempt = 0; attempt < 12; attempt++) {
+    for (let attempt = 0; attempt < 25; attempt++) {
       const statusRes = await fetch(
         `https://graph.facebook.com/${version}/${containerId}?fields=status_code&access_token=${encodeURIComponent(accessToken)}`
       );
@@ -69,14 +69,18 @@ export class InstagramPublisher implements PlatformPublisher {
         error?: { message?: string };
       };
 
-      if (statusData.status_code === 'FINISHED') {
+      if (statusData.status_code === 'FINISHED' || statusData.status_code === 'PUBLISHED') {
         ready = true;
         break;
       }
-      if (statusData.status_code === 'ERROR') {
-        throw new Error(`Instagram media container processing failed for ${containerId}`);
+      if (statusData.status_code === 'ERROR' || statusData.status_code === 'EXPIRED') {
+        throw new Error(
+          `Instagram media container processing failed (${statusData.status_code})${
+            statusData.error?.message ? `: ${statusData.error.message}` : ''
+          }`
+        );
       }
-      await sleep(2500);
+      await sleep(2000);
     }
 
     if (!ready) {

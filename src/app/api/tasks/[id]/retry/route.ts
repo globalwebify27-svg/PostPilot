@@ -3,6 +3,8 @@ import { requireAdmin } from '@/lib/auth/session';
 import { connectToDatabase } from '@/lib/db/mongoose';
 import { executePublishTask } from '@/lib/services/publishing/executor';
 
+export const maxDuration = 60;
+
 export async function POST(
   _req: NextRequest,
   context: { params: Promise<{ id: string }> }

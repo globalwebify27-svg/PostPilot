@@ -36,6 +36,8 @@ const createVideoSchema = z.object({
   platforms: z.array(platformConfigSchema).min(1),
 });
 
+export const maxDuration = 60;
+
 export async function GET() {
   const auth = await requireAdmin();
   if (auth.errorResponse) return auth.errorResponse;
@@ -122,30 +124,31 @@ export async function POST(req: NextRequest) {
       videoId: video._id,
     });
 
-    const results = [];
-    for (const cfg of payload.platforms) {
-      const idempotencyKey = `${video._id.toString()}:${cfg.platform}`;
+    const createdTasks = await Promise.all(
+      payload.platforms.map((cfg) => {
+        const idempotencyKey = `${video._id.toString()}:${cfg.platform}`;
+        return PublishingTask.create({
+          videoId: video._id,
+          socialAccountId: cfg.socialAccountId || undefined,
+          platform: cfg.platform,
+          title: cfg.title,
+          description: cfg.description,
+          caption: cfg.caption,
+          tags: cfg.tags,
+          hashtags: cfg.hashtags,
+          categoryId: cfg.categoryId,
+          privacyStatus: cfg.privacyStatus,
+          thumbnailUrl: cfg.thumbnailUrl || video.thumbnailUrl,
+          scheduledAt: new Date(),
+          status: 'pending',
+          idempotencyKey,
+        });
+      })
+    );
 
-      const task = await PublishingTask.create({
-        videoId: video._id,
-        socialAccountId: cfg.socialAccountId || undefined,
-        platform: cfg.platform,
-        title: cfg.title,
-        description: cfg.description,
-        caption: cfg.caption,
-        tags: cfg.tags,
-        hashtags: cfg.hashtags,
-        categoryId: cfg.categoryId,
-        privacyStatus: cfg.privacyStatus,
-        thumbnailUrl: cfg.thumbnailUrl || video.thumbnailUrl,
-        scheduledAt: new Date(),
-        status: 'pending',
-        idempotencyKey,
-      });
-
-      const execResult = await executePublishTask(task._id.toString());
-      results.push(execResult);
-    }
+    const results = await Promise.all(
+      createdTasks.map((task) => executePublishTask(task._id.toString()))
+    );
 
     const updatedTasks = await PublishingTask.find({ videoId: video._id }).lean();
     return NextResponse.json({ video, tasks: updatedTasks, results }, { status: 201 });
