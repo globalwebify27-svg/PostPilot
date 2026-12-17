@@ -52,6 +52,22 @@ export function getCloudinaryUploadSignature(
         ? `c_fill,g_auto,${dims},q_auto:good,f_auto`
         : `c_fill,${dims},q_auto:good,f_mp4`;
   }
+  if (resourceType === 'video') {
+    const signature = cloudinary.utils.api_sign_request(
+      { timestamp, folder, eager: transformation, eager_async: 'true' },
+      apiSecret
+    );
+    return {
+      cloudName,
+      apiKey,
+      timestamp,
+      folder,
+      eager: transformation,
+      eagerAsync: true,
+      signature,
+    };
+  }
+
   const signature = cloudinary.utils.api_sign_request(
     { timestamp, folder, transformation },
     apiSecret

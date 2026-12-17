@@ -251,6 +251,12 @@ export default function Dashboard() {
     if (sig.transformation) {
       formData.append('transformation', sig.transformation);
     }
+    if (sig.eager) {
+      formData.append('eager', sig.eager);
+    }
+    if (sig.eagerAsync) {
+      formData.append('eager_async', 'true');
+    }
 
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
