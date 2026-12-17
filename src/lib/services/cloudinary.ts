@@ -41,7 +41,6 @@ export function getCloudinaryUploadSignature(
   let transformation =
     resourceType === 'image' ? IMAGE_COMPRESSION_TRANSFORMATION : VIDEO_COMPRESSION_TRANSFORMATION;
   if (aspectRatio) {
-    const ar = aspectRatio.replace(':', ':');
     const dims =
       aspectRatio === '16:9'
         ? 'w_1280,h_720'
@@ -50,8 +49,8 @@ export function getCloudinaryUploadSignature(
         : 'w_1080,h_1350';
     transformation =
       resourceType === 'image'
-        ? `c_fill,g_auto,ar_${ar},${dims},q_auto:good,f_auto`
-        : `c_fill,g_auto,ar_${ar},${dims},q_auto:good,f_mp4`;
+        ? `c_fill,g_auto,${dims},q_auto:good,f_auto`
+        : `c_fill,${dims},q_auto:good,f_mp4`;
   }
   const signature = cloudinary.utils.api_sign_request(
     { timestamp, folder, transformation },

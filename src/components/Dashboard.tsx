@@ -270,7 +270,14 @@ export default function Dashboard() {
             fileSizeBytes: typeof parsed.bytes === 'number' ? parsed.bytes : undefined,
           });
         } else {
-          reject(new Error(`Upload failed (${xhr.status})`));
+          let detail = '';
+          try {
+            const errJson = JSON.parse(xhr.responseText);
+            detail = errJson?.error?.message ? `: ${errJson.error.message}` : '';
+          } catch {
+            // ignore non-JSON error body
+          }
+          reject(new Error(`Upload failed (${xhr.status})${detail}`));
         }
       };
       xhr.onerror = () => reject(new Error('Network error during upload'));
