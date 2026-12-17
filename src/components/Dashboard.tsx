@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { PlatformIcon } from './PlatformIcon';
 import { type AspectRatioOption, type ChannelKey, ThumbnailGenerator } from './ThumbnailGenerator';
+import { compressVideoInBrowser, shouldCompressVideo } from '@/lib/client/compressVideo';
 
 interface VideoRecord {
   _id: string;
@@ -98,6 +99,7 @@ export default function Dashboard() {
   const [submitting, setSubmitting] = useState(false);
   const [generatingMeta, setGeneratingMeta] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [uploadStage, setUploadStage] = useState<string>('Uploading video...');
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const [videoTitle, setVideoTitle] = useState('');
@@ -392,8 +394,21 @@ export default function Dashboard() {
 
     setSubmitting(true);
     setUploadProgress(0);
+    setUploadStage(mediaType === 'image' ? 'Uploading photo...' : 'Uploading video...');
 
     try {
+      let fileToUpload = videoFile;
+      if (mediaType === 'video' && shouldCompressVideo(videoFile)) {
+        fileToUpload = await compressVideoInBrowser(videoFile, (pct, stage) => {
+          setUploadProgress(pct);
+          setUploadStage(stage);
+        });
+        setUploadProgress(0);
+        setUploadStage(
+          `Uploading compressed video (${(fileToUpload.size / (1024 * 1024)).toFixed(1)} MB)...`
+        );
+      }
+
       const neededRatios = Array.from(
         new Set(activePlatforms.map((p) => channelRatios[p]))
       );
@@ -406,7 +421,7 @@ export default function Dashboard() {
       // Upload main media + all needed thumbnails concurrently
       const [uploaded, ...thumbResults] = await Promise.all([
         uploadDirectToCloudinary(
-          videoFile,
+          fileToUpload,
           mediaType,
           mediaType === 'image' ? 'postpilot/photos' : 'postpilot/videos',
           (pct) => setUploadProgress(pct),
@@ -502,6 +517,7 @@ export default function Dashboard() {
     } finally {
       setSubmitting(false);
       setUploadProgress(null);
+      setUploadStage('Uploading video...');
     }
   }
 
@@ -1043,7 +1059,7 @@ export default function Dashboard() {
           {uploadProgress !== null && (
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs font-medium text-slate-600">
-                <span>Uploading video...</span>
+                <span>{uploadStage}</span>
                 <span>{uploadProgress}%</span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
