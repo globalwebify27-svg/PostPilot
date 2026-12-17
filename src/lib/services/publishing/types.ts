@@ -13,12 +13,14 @@ export interface PublishInput {
   categoryId?: string;
   privacyStatus?: YouTubePrivacyStatus;
   thumbnailUrl?: string;
+  existingContainerId?: string | null;
   account?: ISocialAccount | null;
 }
 
 export interface PublishResult {
   platformPostId: string;
   publishedUrl: string;
+  pendingContainerId?: string;
 }
 
 export interface PlatformPublisher {

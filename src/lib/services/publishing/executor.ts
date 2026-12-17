@@ -9,7 +9,7 @@ import type { PlatformPublisher } from './types';
 export interface ExecutePublishResult {
   taskId: string;
   platform: SocialPlatform;
-  status: 'published' | 'failed' | 'skipped';
+  status: 'published' | 'failed' | 'skipped' | 'pending';
   platformPostId?: string;
   publishedUrl?: string;
   error?: string;
@@ -93,12 +93,26 @@ export async function executePublishTask(
         categoryId: task.categoryId,
         privacyStatus: task.privacyStatus,
         thumbnailUrl: task.thumbnailUrl ?? video.thumbnailUrl,
+        existingContainerId: task.instagramContainerId,
         account,
       },
       publishers
     );
 
+    if (result.pendingContainerId) {
+      task.instagramContainerId = result.pendingContainerId;
+      task.status = 'pending';
+      task.lastError = null;
+      await task.save();
+      return {
+        taskId,
+        platform: task.platform,
+        status: 'pending',
+      };
+    }
+
     task.status = 'published';
+    task.instagramContainerId = null;
     task.platformPostId = result.platformPostId;
     task.publishedUrl = result.publishedUrl;
     task.publishedAt = new Date();
@@ -139,6 +153,7 @@ export async function executePublishTask(
     task.retryCount = attempt;
     task.lastError = errorMessage;
     task.status = 'failed';
+    task.instagramContainerId = null;
     await task.save();
 
     await JobExecutionLog.create({

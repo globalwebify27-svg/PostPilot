@@ -32,6 +32,7 @@ export interface IPublishingTask extends Document {
   platformPostId: string | null;
   publishedUrl: string | null;
   publishedAt: Date | null;
+  instagramContainerId?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -72,6 +73,7 @@ const PublishingTaskSchema = new Schema<IPublishingTask>(
     platformPostId: { type: String, default: null },
     publishedUrl: { type: String, default: null },
     publishedAt: { type: Date, default: null },
+    instagramContainerId: { type: String, default: null },
   },
   { timestamps: true }
 );

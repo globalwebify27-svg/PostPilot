@@ -113,7 +113,7 @@ export default function Dashboard() {
   >({});
   const [channelRatios, setChannelRatios] = useState<Record<ChannelKey, AspectRatioOption>>({
     youtube: '16:9',
-    facebook: '4:5',
+    facebook: '9:16',
     instagram: '9:16',
     linkedin: '16:9',
     twitter: '16:9',
@@ -492,16 +492,8 @@ export default function Dashboard() {
       setActiveTab('history');
       await loadDashboard();
 
-      // Trigger each platform independently so each gets its own 60s execution window
-      void Promise.all(
-        createdTasks.map(async (t) => {
-          try {
-            await fetch(`/api/tasks/${t._id}/retry`, { method: 'POST' });
-          } finally {
-            await loadDashboard();
-          }
-        })
-      );
+      // Trigger each platform independently; resume automatically if Instagram is still transcoding
+      void Promise.all(createdTasks.map((t) => runTaskUntilDone(t._id)));
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -513,19 +505,35 @@ export default function Dashboard() {
     }
   }
 
+  async function runTaskUntilDone(taskId: string) {
+    for (let round = 0; round < 6; round++) {
+      try {
+        const res = await fetch(`/api/tasks/${taskId}/retry`, { method: 'POST' });
+        const data = await res.json();
+        await loadDashboard();
+        if (!data.pending) {
+          return { ok: res.ok, data };
+        }
+        await new Promise((r) => setTimeout(r, 3000));
+      } catch {
+        await loadDashboard();
+        return { ok: false, data: { error: 'Network error while publishing' } };
+      }
+    }
+    return { ok: false, data: { error: 'Still processing — click Retry in a moment' } };
+  }
+
   async function handleRetry(taskId: string) {
     setFeedback(null);
     setTasks((prev) =>
       prev.map((t) => (t._id === taskId ? { ...t, status: 'processing', lastError: null } : t))
     );
-    const res = await fetch(`/api/tasks/${taskId}/retry`, { method: 'POST' });
-    const data = await res.json();
+    const { ok, data } = await runTaskUntilDone(taskId);
     setFeedback(
-      res.ok
+      ok
         ? { type: 'ok', text: 'Published successfully!' }
         : { type: 'err', text: data.error || 'Retry failed' }
     );
-    await loadDashboard();
   }
 
   async function handleDeleteVideo(videoId: string) {

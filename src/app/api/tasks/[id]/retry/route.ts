@@ -16,6 +16,9 @@ export async function POST(
     await connectToDatabase();
     const { id } = await context.params;
     const result = await executePublishTask(id);
+    if (result.status === 'pending') {
+      return NextResponse.json({ ok: true, pending: true, result });
+    }
     if (result.status === 'failed') {
       return NextResponse.json({ error: result.error || 'Retry failed', result }, { status: 500 });
     }

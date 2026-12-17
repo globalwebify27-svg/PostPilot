@@ -29,38 +29,42 @@ export class InstagramPublisher implements PlatformPublisher {
     const baseCaption = input.caption || input.description || input.title;
     const fullCaption = [baseCaption, tagsText].filter(Boolean).join('\n\n');
 
-    const containerParams: Record<string, string> =
-      input.mediaType === 'image'
-        ? {
-            image_url: input.videoUrl,
-            caption: fullCaption,
-            access_token: accessToken,
-          }
-        : {
-            media_type: 'REELS',
-            video_url: input.videoUrl,
-            caption: fullCaption,
-            access_token: accessToken,
-            ...(input.thumbnailUrl ? { cover_url: input.thumbnailUrl } : {}),
-          };
+    let containerId = input.existingContainerId ?? '';
 
-    const createRes = await fetch(`https://graph.facebook.com/${version}/${igUserId}/media`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams(containerParams).toString(),
-    });
+    if (!containerId) {
+      const containerParams: Record<string, string> =
+        input.mediaType === 'image'
+          ? {
+              image_url: input.videoUrl,
+              caption: fullCaption,
+              access_token: accessToken,
+            }
+          : {
+              media_type: 'REELS',
+              video_url: input.videoUrl,
+              caption: fullCaption,
+              access_token: accessToken,
+              ...(input.thumbnailUrl ? { cover_url: input.thumbnailUrl } : {}),
+            };
 
-    const createData = (await createRes.json()) as { id?: string; error?: { message?: string } };
-    if (!createRes.ok || !createData.id) {
-      throw new Error(
-        `Instagram container creation failed (${createRes.status}): ${createData.error?.message ?? JSON.stringify(createData)}`
-      );
+      const createRes = await fetch(`https://graph.facebook.com/${version}/${igUserId}/media`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams(containerParams).toString(),
+      });
+
+      const createData = (await createRes.json()) as { id?: string; error?: { message?: string } };
+      if (!createRes.ok || !createData.id) {
+        throw new Error(
+          `Instagram container creation failed (${createRes.status}): ${createData.error?.message ?? JSON.stringify(createData)}`
+        );
+      }
+
+      containerId = createData.id;
     }
 
-    const containerId = createData.id;
-
     let ready = false;
-    for (let attempt = 0; attempt < 35; attempt++) {
+    for (let attempt = 0; attempt < 10; attempt++) {
       const statusRes = await fetch(
         `https://graph.facebook.com/${version}/${containerId}?fields=status_code&access_token=${encodeURIComponent(accessToken)}`
       );
@@ -80,11 +84,15 @@ export class InstagramPublisher implements PlatformPublisher {
           }`
         );
       }
-      await sleep(1500);
+      await sleep(2000);
     }
 
     if (!ready) {
-      throw new Error(`Instagram media container ${containerId} did not finish processing in time`);
+      return {
+        platformPostId: '',
+        publishedUrl: '',
+        pendingContainerId: containerId,
+      };
     }
 
     const publishRes = await fetch(
