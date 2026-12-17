@@ -19,6 +19,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { PlatformIcon } from './PlatformIcon';
+import { type AspectRatioOption, type ChannelKey, ThumbnailGenerator } from './ThumbnailGenerator';
 
 interface VideoRecord {
   _id: string;
@@ -95,6 +96,7 @@ export default function Dashboard() {
 
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [generatingMeta, setGeneratingMeta] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
@@ -102,9 +104,20 @@ export default function Dashboard() {
   const [commonDescription, setCommonDescription] = useState('');
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [mediaType, setMediaType] = useState<'video' | 'image'>('video');
+  const [aspectRatio, setAspectRatio] = useState<AspectRatioOption>('16:9');
   const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [thumbnailFile, setThumbnailFile] = useState<File | null>(null);
+  const [thumbnailsByRatio, setThumbnailsByRatio] = useState<
+    Partial<Record<AspectRatioOption, File>>
+  >({});
+  const [channelRatios, setChannelRatios] = useState<Record<ChannelKey, AspectRatioOption>>({
+    youtube: '16:9',
+    facebook: '4:5',
+    instagram: '9:16',
+    linkedin: '16:9',
+    twitter: '16:9',
+  });
   const [youtubeTags, setYoutubeTags] = useState('');
   const [youtubeCategory, setYoutubeCategory] = useState('22');
   const [youtubePrivacy, setYoutubePrivacy] = useState<'public' | 'unlisted' | 'private'>('public');
@@ -218,10 +231,13 @@ export default function Dashboard() {
     file: File,
     resourceType: 'video' | 'image',
     folder: string,
-    onProgress?: (pct: number) => void
+    onProgress?: (pct: number) => void,
+    ratio?: AspectRatioOption
   ): Promise<{ assetId: string; url: string; durationSeconds?: number; fileSizeBytes?: number }> {
     const sigRes = await fetch(
-      `/api/cloudinary/signature?folder=${encodeURIComponent(folder)}&resourceType=${resourceType}`
+      `/api/cloudinary/signature?folder=${encodeURIComponent(folder)}&resourceType=${resourceType}${
+        ratio ? `&aspectRatio=${encodeURIComponent(ratio)}` : ''
+      }`
     );
     if (!sigRes.ok) throw new Error('Could not get upload signature');
     const sig = await sigRes.json();
@@ -262,6 +278,77 @@ export default function Dashboard() {
     });
   }
 
+  async function handleAutoGenerateMetadata() {
+    if (!videoFile) {
+      setFeedback({ type: 'err', text: 'Select a video or photo first to auto-generate.' });
+      return;
+    }
+    setGeneratingMeta(true);
+    setFeedback(null);
+    try {
+      let imageBase64: string | undefined;
+      if (videoPreviewUrl) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 640;
+        canvas.height = 360;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          if (mediaType === 'image') {
+            const img = new Image();
+            img.src = videoPreviewUrl;
+            await new Promise((r) => {
+              img.onload = r;
+            });
+            ctx.drawImage(img, 0, 0, 640, 360);
+            imageBase64 = canvas.toDataURL('image/jpeg', 0.8);
+          } else {
+            const vid = document.createElement('video');
+            vid.muted = true;
+            vid.src = videoPreviewUrl;
+            await new Promise((r) => {
+              vid.onloadeddata = () => {
+                vid.currentTime = Math.min(1.5, (vid.duration || 2) / 3);
+              };
+              vid.onseeked = r;
+            });
+            ctx.drawImage(vid, 0, 0, 640, 360);
+            imageBase64 = canvas.toDataURL('image/jpeg', 0.8);
+          }
+        }
+      }
+
+      const res = await fetch('/api/ai/generate-metadata', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageBase64,
+          filename: videoFile.name,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to generate');
+
+      if (data.title) setVideoTitle(data.title);
+      if (data.description) setCommonDescription(data.description);
+      if (Array.isArray(data.tags)) setYoutubeTags(data.tags.join(', '));
+      if (Array.isArray(data.hashtags)) setSocialHashtags(data.hashtags.join(' '));
+      setFeedback({
+        type: 'ok',
+        text:
+          data.source === 'gemini'
+            ? 'AI generated title, caption, tags, and thumbnail headline!'
+            : 'Auto-filled title, caption, tags, and thumbnail headline!',
+      });
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Auto-generate failed',
+      });
+    } finally {
+      setGeneratingMeta(false);
+    }
+  }
+
   async function handlePublishVideo(e: React.FormEvent) {
     e.preventDefault();
     setFeedback(null);
@@ -287,15 +374,28 @@ export default function Dashboard() {
         videoFile,
         mediaType,
         mediaType === 'image' ? 'postpilot/photos' : 'postpilot/videos',
-        (pct) => setUploadProgress(pct)
+        (pct) => setUploadProgress(pct),
+        aspectRatio
       );
 
       let thumbnailUrl: string | undefined;
       let thumbnailAssetId: string | undefined;
-      if (thumbnailFile) {
-        const thumb = await uploadDirectToCloudinary(thumbnailFile, 'image', 'postpilot/thumbnails');
-        thumbnailUrl = thumb.url;
-        thumbnailAssetId = thumb.assetId;
+      const uploadedThumbByRatio: Partial<Record<AspectRatioOption, string>> = {};
+
+      // Upload each unique selected ratio thumbnail once
+      const neededRatios = Array.from(
+        new Set(activePlatforms.map((p) => channelRatios[p]))
+      );
+      for (const r of neededRatios) {
+        const f = thumbnailsByRatio[r] || thumbnailFile;
+        if (f) {
+          const thumb = await uploadDirectToCloudinary(f, 'image', 'postpilot/thumbnails');
+          uploadedThumbByRatio[r] = thumb.url;
+          if (!thumbnailUrl) {
+            thumbnailUrl = thumb.url;
+            thumbnailAssetId = thumb.assetId;
+          }
+        }
       }
 
       const tagsList = youtubeTags
@@ -320,7 +420,7 @@ export default function Dashboard() {
           hashtags: p === 'youtube' ? [] : hashtagsList,
           categoryId: youtubeCategory,
           privacyStatus: youtubePrivacy,
-          thumbnailUrl,
+          thumbnailUrl: uploadedThumbByRatio[channelRatios[p]] || thumbnailUrl,
         };
       });
 
@@ -621,9 +721,24 @@ export default function Dashboard() {
           className="space-y-6 rounded-3xl border border-slate-200/90 bg-white p-7 shadow-lg shadow-slate-200/50"
         >
           <div>
-            <label className="mb-2 block text-sm font-semibold text-slate-800">
-              1. Choose Video or Photo
-            </label>
+            <div className="mb-2 flex items-center justify-between">
+              <label className="block text-sm font-semibold text-slate-800">
+                1. Choose Video or Photo
+              </label>
+              {videoFile && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVideoFile(null);
+                    setThumbnailFile(null);
+                    setThumbnailsByRatio({});
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Remove
+                </button>
+              )}
+            </div>
             <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/70 p-7 text-center transition hover:border-indigo-400 hover:bg-indigo-50/30">
               <div className="mb-2.5 flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
                 <Upload className="h-5 w-5" />
@@ -669,10 +784,38 @@ export default function Dashboard() {
               ))}
           </div>
 
+          <ThumbnailGenerator
+            mediaType={mediaType}
+            mediaPreviewUrl={videoPreviewUrl}
+            defaultHeadline={videoTitle}
+            defaultSubheadline={commonDescription}
+            aspectRatio={aspectRatio}
+            onAspectRatioChange={setAspectRatio}
+            channelRatios={channelRatios}
+            onChannelRatioChange={(ch, ratio) =>
+              setChannelRatios((prev) => ({ ...prev, [ch]: ratio }))
+            }
+            onSelectThumbnail={(filesByRatio, primaryFile) => {
+              setThumbnailsByRatio(filesByRatio);
+              setThumbnailFile(primaryFile);
+            }}
+          />
+
           <div className="space-y-3">
-            <label className="block text-sm font-semibold text-slate-800">
-              2. Title & Caption
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-sm font-semibold text-slate-800">
+                2. Title & Caption
+              </label>
+              <button
+                type="button"
+                disabled={generatingMeta || !videoFile}
+                onClick={() => void handleAutoGenerateMetadata()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-50"
+              >
+                {generatingMeta && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                ✨ Auto-Generate Title & Caption
+              </button>
+            </div>
             <input
               type="text"
               required

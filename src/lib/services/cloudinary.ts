@@ -29,16 +29,30 @@ export interface CloudinaryUploadResult {
 }
 
 const VIDEO_COMPRESSION_TRANSFORMATION = 'c_limit,w_1920,h_1080,q_auto:good,f_mp4';
-const IMAGE_COMPRESSION_TRANSFORMATION = 'c_limit,w_1280,h_720,q_auto:good,f_auto';
+const IMAGE_COMPRESSION_TRANSFORMATION = 'c_limit,w_1280,h_1350,q_auto:good,f_auto';
 
 export function getCloudinaryUploadSignature(
   folder = 'postpilot/videos',
-  resourceType: 'video' | 'image' = 'video'
+  resourceType: 'video' | 'image' = 'video',
+  aspectRatio?: '16:9' | '9:16' | '4:5'
 ) {
   const { cloudName, apiKey, apiSecret } = ensureConfigured();
   const timestamp = Math.round(Date.now() / 1000);
-  const transformation =
+  let transformation =
     resourceType === 'image' ? IMAGE_COMPRESSION_TRANSFORMATION : VIDEO_COMPRESSION_TRANSFORMATION;
+  if (aspectRatio) {
+    const ar = aspectRatio.replace(':', ':');
+    const dims =
+      aspectRatio === '16:9'
+        ? 'w_1280,h_720'
+        : aspectRatio === '9:16'
+        ? 'w_1080,h_1920'
+        : 'w_1080,h_1350';
+    transformation =
+      resourceType === 'image'
+        ? `c_fill,g_auto,ar_${ar},${dims},q_auto:good,f_auto`
+        : `c_fill,g_auto,ar_${ar},${dims},q_auto:good,f_mp4`;
+  }
   const signature = cloudinary.utils.api_sign_request(
     { timestamp, folder, transformation },
     apiSecret

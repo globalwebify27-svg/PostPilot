@@ -41,6 +41,7 @@ export class InstagramPublisher implements PlatformPublisher {
             video_url: input.videoUrl,
             caption: fullCaption,
             access_token: accessToken,
+            ...(input.thumbnailUrl ? { cover_url: input.thumbnailUrl } : {}),
           };
 
     const createRes = await fetch(`https://graph.facebook.com/${version}/${igUserId}/media`, {
