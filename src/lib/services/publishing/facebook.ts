@@ -68,6 +68,28 @@ export class FacebookPublisher implements PlatformPublisher {
       );
     }
 
+    // Upload custom thumbnail if provided
+    if (input.thumbnailUrl) {
+      try {
+        const thumbRes = await fetch(input.thumbnailUrl);
+        if (thumbRes.ok) {
+          const thumbBuf = await thumbRes.arrayBuffer();
+          const mimeType = thumbRes.headers.get('content-type') || 'image/jpeg';
+          const thumbForm = new FormData();
+          thumbForm.append('access_token', accessToken);
+          thumbForm.append('is_preferred', 'true');
+          thumbForm.append('source', new Blob([thumbBuf], { type: mimeType }), 'thumbnail.jpg');
+
+          await fetch(`https://graph.facebook.com/${version}/${data.id}/thumbnails`, {
+            method: 'POST',
+            body: thumbForm,
+          });
+        }
+      } catch {
+        // Video is already published; don't fail the task if thumbnail attachment is rejected
+      }
+    }
+
     return {
       platformPostId: data.id,
       publishedUrl: `https://www.facebook.com/${pageId}/videos/${data.id}`,
