@@ -19,6 +19,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { PlatformIcon } from './PlatformIcon';
+import { PlatformPreviews } from './PlatformPreviews';
 import { type AspectRatioOption, type ChannelKey, ThumbnailGenerator } from './ThumbnailGenerator';
 import { compressVideoInBrowser, shouldCompressVideo } from '@/lib/client/compressVideo';
 
@@ -158,6 +159,8 @@ export default function Dashboard() {
         setNotifications(data.notifications ?? []);
         setUnreadCount(data.unreadCount ?? 0);
       }
+    } catch {
+      // Ignore transient network or dev-server reload errors during background refresh
     } finally {
       setLoading(false);
     }
@@ -656,7 +659,11 @@ export default function Dashboard() {
   const isPlatformConnected = (p: PlatformKey) => accounts.some((a) => a.platform === p);
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
+    <div
+      className={`mx-auto px-4 py-8 sm:px-6 transition-all ${
+        activeTab === 'publish' ? 'max-w-[1440px]' : 'max-w-4xl'
+      }`}
+    >
       {/* Premium Light Header */}
       <header className="mb-7 flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -782,10 +789,11 @@ export default function Dashboard() {
 
       {/* TAB 1: PUBLISH */}
       {activeTab === 'publish' && (
-        <form
-          onSubmit={handlePublishVideo}
-          className="space-y-6 rounded-3xl border border-slate-200/90 bg-white p-7 shadow-lg shadow-slate-200/50"
-        >
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+          <form
+            onSubmit={handlePublishVideo}
+            className="space-y-6 rounded-3xl border border-slate-200/90 bg-white p-6 shadow-lg shadow-slate-200/50 sm:p-7 lg:col-span-6"
+          >
           <div>
             <div className="mb-2 flex items-center justify-between">
               <label className="block text-sm font-semibold text-slate-800">
@@ -1079,7 +1087,21 @@ export default function Dashboard() {
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             {submitting ? 'Publishing...' : 'Upload & Publish Now'}
           </button>
-        </form>
+          </form>
+
+          <div className="lg:sticky lg:top-6 lg:col-span-6">
+            <PlatformPreviews
+              title={videoTitle}
+              caption={commonDescription}
+              mediaType={mediaType}
+              mediaPreviewUrl={videoPreviewUrl}
+              thumbnailsByRatio={thumbnailsByRatio}
+              fallbackThumbnailFile={thumbnailFile}
+              channelRatios={channelRatios}
+              selectedPlatforms={selectedPlatforms}
+            />
+          </div>
+        </div>
       )}
 
       {/* TAB 2: VIDEOS & HISTORY */}

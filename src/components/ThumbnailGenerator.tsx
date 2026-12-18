@@ -27,6 +27,11 @@ const TEMPLATES = [
   { id: 2, name: 'Lower-Third Ticker' },
   { id: 3, name: 'Bold Red Alert' },
   { id: 4, name: 'Navy & Gold Editorial' },
+  { id: 5, name: 'Yellow & Black Dual Bar' },
+  { id: 6, name: 'Crimson Super Exclusive' },
+  { id: 7, name: 'White & Red News Card' },
+  { id: 8, name: 'Red Tag & Yellow Bold' },
+  { id: 9, name: 'ABP Red Pill Card' },
 ] as const;
 
 const FONT_STYLES = [
@@ -88,6 +93,39 @@ function drawWrappedText(
   }
 }
 
+function drawCenteredText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  centerX: number,
+  y: number,
+  maxWidth: number,
+  lineHeight: number,
+  maxLines = 2
+) {
+  ctx.save();
+  ctx.textAlign = 'center';
+  drawWrappedText(ctx, text, centerX, y, maxWidth, lineHeight, maxLines);
+  ctx.restore();
+}
+
+function drawRoundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
+
 function drawCoverImage(
   ctx: CanvasRenderingContext2D,
   img: CanvasImageSource,
@@ -134,11 +172,11 @@ function renderTemplate(
   canvas.height = HEIGHT;
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
 
-  const headline = opts.headline.trim() || 'BREAKING NEWS';
+  const headline = opts.headline.trim();
   const sub = opts.subheadline.trim();
   const loc = opts.location.trim();
-  const badge = opts.badge.trim() || 'BREAKING NEWS';
-  const site = opts.website.trim() || 'www.globalawaaz.com';
+  const badge = opts.badge.trim();
+  const site = opts.website.trim();
 
   const drawLogoBadge = (x: number, y: number, size: number) => {
     if (!opts.logoImg) return;
@@ -162,10 +200,129 @@ function renderTemplate(
     ctx.restore();
   };
 
+  // Template 10: ABP Red Pill Card (works natively across 9:16, 4:5, and 16:9)
+  if (templateId === 9) {
+    // Light studio grey background with subtle geometric accents
+    ctx.fillStyle = '#edf0f3';
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.lineWidth = 4;
+    for (let i = -HEIGHT; i < WIDTH + HEIGHT; i += 34) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + 120, 120);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    const isPortrait = aspectRatio !== '16:9';
+    const padX = isPortrait ? 44 : 48;
+    const topLogoY = isPortrait ? 26 : 18;
+    const topHeaderH = opts.logoImg || badge || loc ? (isPortrait ? 126 : 90) : 24;
+
+    // Centered top logo + LIVE / badge pill
+    if (opts.logoImg || badge || loc) {
+      const centerX = WIDTH / 2;
+      if (opts.logoImg && (badge || loc)) {
+        const lSize = isPortrait ? 80 : 58;
+        const pillW = isPortrait ? 310 : 280;
+        const pillBoxH = isPortrait ? 58 : 44;
+        const totalW = lSize + 18 + pillW;
+        const startX = centerX - totalW / 2;
+        drawLogoBadge(startX, topLogoY, lSize);
+        const pillText = (badge || loc).toUpperCase();
+        const pillX = startX + lSize + 18;
+        const pillBoxY = topLogoY + (lSize - pillBoxH) / 2;
+        ctx.fillStyle = '#dc0018';
+        drawRoundedRectPath(ctx, pillX, pillBoxY, pillW, pillBoxH, 10);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `900 ${isPortrait ? 28 : 23}px ` + FF;
+        drawCenteredText(
+          ctx,
+          pillText,
+          pillX + pillW / 2,
+          pillBoxY + (isPortrait ? 39 : 30),
+          pillW - 24,
+          30,
+          1
+        );
+      } else if (opts.logoImg) {
+        const lSize = isPortrait ? 82 : 60;
+        drawLogoBadge(centerX - lSize / 2, topLogoY, lSize);
+      } else if (badge || loc) {
+        const pillText = [loc, badge].filter(Boolean).join(' • ').toUpperCase();
+        const pillW = isPortrait ? 420 : 380;
+        const pillBoxH = isPortrait ? 58 : 46;
+        ctx.fillStyle = '#dc0018';
+        drawRoundedRectPath(ctx, centerX - pillW / 2, topLogoY + 8, pillW, pillBoxH, 10);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `900 ${isPortrait ? 28 : 24}px ` + FF;
+        drawCenteredText(ctx, pillText, centerX, topLogoY + (isPortrait ? 47 : 39), pillW - 28, 32, 1);
+      }
+    }
+
+    const headlineText = headline || sub;
+    const pillH = headlineText ? (isPortrait ? Math.round(HEIGHT * 0.19) : 138) : 0;
+    const pillY = topHeaderH;
+
+    if (headlineText && pillH > 0) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.14)';
+      ctx.shadowBlur = 16;
+      ctx.shadowOffsetY = 6;
+      ctx.fillStyle = '#dc0018';
+      drawRoundedRectPath(ctx, padX, pillY, WIDTH - padX * 2, pillH, 28);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `900 ${isPortrait ? 52 : 44}px ` + FF;
+      drawCenteredText(
+        ctx,
+        headlineText,
+        WIDTH / 2,
+        pillY + (isPortrait ? Math.round(pillH * 0.36) : 58),
+        WIDTH - padX * 2 - 48,
+        isPortrait ? 64 : 52,
+        isPortrait ? 3 : 2
+      );
+    }
+
+    const footerH = site ? (isPortrait ? 56 : 44) : 28;
+    const mediaY = pillY + pillH + (pillH > 0 ? 22 : 8);
+    const mediaH = HEIGHT - mediaY - footerH;
+    const mediaW = WIDTH - padX * 2;
+
+    if (mediaH > 80) {
+      ctx.save();
+      drawRoundedRectPath(ctx, padX, mediaY, mediaW, mediaH, 28);
+      ctx.clip();
+      drawCoverImage(ctx, source, srcW, srcH, padX, mediaY, mediaW, mediaH);
+      ctx.restore();
+
+      ctx.strokeStyle = '#dc0018';
+      ctx.lineWidth = 6;
+      drawRoundedRectPath(ctx, padX, mediaY, mediaW, mediaH, 28);
+      ctx.stroke();
+    }
+
+    if (site) {
+      ctx.fillStyle = '#475569';
+      ctx.font = `bold ${isPortrait ? 24 : 20}px ` + FF;
+      drawCenteredText(ctx, site, WIDTH / 2, HEIGHT - 16, WIDTH - 80, 26, 1);
+    }
+    return;
+  }
+
   // Vertical layout for 9:16 and 4:5 (matches the vertical Breaking News reference)
   if (aspectRatio !== '16:9') {
-    const headerH = loc ? Math.round(HEIGHT * 0.13) : Math.round(HEIGHT * 0.09);
-    const headlineH = Math.round(HEIGHT * 0.085);
+    const hasHeader = Boolean(badge || loc || opts.logoImg);
+    const headerH = !hasHeader ? 0 : loc && badge ? Math.round(HEIGHT * 0.13) : Math.round(HEIGHT * 0.09);
+    const headlineH = headline ? Math.round(HEIGHT * 0.085) : 0;
     const subH = sub ? Math.round(HEIGHT * (aspectRatio === '9:16' ? 0.11 : 0.1)) : 0;
     const siteH = site ? Math.round(HEIGHT * 0.055) : 0;
     const footerH = headlineH + subH + siteH;
@@ -175,39 +332,66 @@ function renderTemplate(
     drawCoverImage(ctx, source, srcW, srcH, 0, mediaY, WIDTH, mediaH);
 
     // Header bar
-    const headerColors = ['#0a1936', '#0a1936', '#111827', '#7f1d1d', '#0b132b'];
-    const accentColors = ['#dc2626', '#dc2626', '#facc15', '#b91c1c', '#d97706'];
+    const headerColors = [
+      '#0a1936',
+      '#0a1936',
+      '#111827',
+      '#7f1d1d',
+      '#0b132b',
+      '#111827',
+      '#991b1b',
+      '#dc2626',
+      '#18181b',
+    ];
+    const accentColors = [
+      '#dc2626',
+      '#dc2626',
+      '#facc15',
+      '#b91c1c',
+      '#d97706',
+      '#facc15',
+      '#ffffff',
+      '#111827',
+      '#dc2626',
+    ];
     const headerBg = headerColors[templateId] ?? '#0a1936';
     const accent = accentColors[templateId] ?? '#dc2626';
 
-    ctx.fillStyle = headerBg;
-    ctx.fillRect(0, 0, WIDTH, headerH);
+    if (headerH > 0) {
+      ctx.fillStyle = headerBg;
+      ctx.fillRect(0, 0, WIDTH, headerH);
 
-    const badgeH = loc ? Math.round(headerH * 0.42) : Math.round(headerH * 0.62);
-    const badgeY = loc ? Math.round(headerH * 0.14) : Math.round((headerH - badgeH) / 2);
-    ctx.fillStyle = accent;
-    ctx.fillRect(36, badgeY, 540, badgeH);
-    ctx.fillStyle = templateId === 2 ? '#0a1936' : '#ffffff';
-    ctx.font = '900 42px ' + FF;
-    ctx.fillText(badge.toUpperCase(), 56, badgeY + Math.round(badgeH * 0.68));
+      if (badge) {
+        const badgeH = loc ? Math.round(headerH * 0.42) : Math.round(headerH * 0.62);
+        const badgeY = loc ? Math.round(headerH * 0.14) : Math.round((headerH - badgeH) / 2);
+        ctx.fillStyle = accent;
+        ctx.fillRect(36, badgeY, 540, badgeH);
+        ctx.fillStyle =
+          templateId === 2 || templateId === 5 ? '#0a1936' : templateId === 6 ? '#991b1b' : '#ffffff';
+        ctx.font = '900 42px ' + FF;
+        ctx.fillText(badge.toUpperCase(), 56, badgeY + Math.round(badgeH * 0.68));
+      }
 
-    if (loc) {
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 36px ' + FF;
-      ctx.fillText(`📍 ${loc}`, 40, Math.round(headerH * 0.84));
+      if (loc) {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 36px ' + FF;
+        ctx.fillText(`📍 ${loc}`, 40, badge ? Math.round(headerH * 0.84) : Math.round(headerH * 0.62));
+      }
+
+      const logoSize = Math.min(108, headerH - 20);
+      drawLogoBadge(WIDTH - logoSize - 28, Math.round((headerH - logoSize) / 2), logoSize);
     }
-
-    const logoSize = Math.min(108, headerH - 20);
-    drawLogoBadge(WIDTH - logoSize - 28, Math.round((headerH - logoSize) / 2), logoSize);
 
     // Bottom banner (collapses unused sections so there is zero empty gap)
     const bannerY = HEIGHT - footerH;
 
-    ctx.fillStyle = accent;
-    ctx.fillRect(0, bannerY, WIDTH, headlineH);
-    ctx.fillStyle = templateId === 2 ? '#0a1936' : '#ffffff';
-    ctx.font = '900 48px ' + FF;
-    drawWrappedText(ctx, headline, 42, bannerY + Math.round(headlineH * 0.66), WIDTH - 84, 54, 1);
+    if (headline && headlineH > 0) {
+      ctx.fillStyle = accent;
+      ctx.fillRect(0, bannerY, WIDTH, headlineH);
+      ctx.fillStyle = templateId === 2 || templateId === 5 ? '#0a1936' : templateId === 6 ? '#991b1b' : '#ffffff';
+      ctx.font = '900 48px ' + FF;
+      drawWrappedText(ctx, headline, 42, bannerY + Math.round(headlineH * 0.66), WIDTH - 84, 54, 1);
+    }
 
     if (sub && subH > 0) {
       ctx.fillStyle = headerBg;
@@ -265,30 +449,38 @@ function renderTemplate(
     }
 
     // Badge
-    ctx.fillStyle = '#dc2626';
-    ctx.fillRect(44, 118, 490, 74);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 46px ' + FF;
-    ctx.fillText(badge.toUpperCase(), 62, 171);
+    if (badge) {
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(44, 118, 490, 74);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 46px ' + FF;
+      ctx.fillText(badge.toUpperCase(), 62, 171);
+    }
 
     // Headline box
-    ctx.fillStyle = '#b91c1c';
-    ctx.fillRect(44, 224, 520, 128);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 46px ' + FF;
-    drawWrappedText(ctx, headline, 62, 282, 484, 54, 2);
+    if (headline) {
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(44, 224, 520, 128);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 46px ' + FF;
+      drawWrappedText(ctx, headline, 62, 282, 484, 54, 2);
+    }
 
     // Subheadline
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = '600 30px ' + FF;
-    drawWrappedText(ctx, sub, 48, 412, 520, 42, 4);
+    if (sub) {
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '600 30px ' + FF;
+      drawWrappedText(ctx, sub, 48, 412, 520, 42, 4);
+    }
 
     // Website bar
-    ctx.fillStyle = '#dc2626';
-    ctx.fillRect(44, 628, 480, 56);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 30px ' + FF;
-    ctx.fillText(site, 64, 667);
+    if (site) {
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(44, 628, 480, 56);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 30px ' + FF;
+      ctx.fillText(site, 64, 667);
+    }
 
     drawLogoBadge(590, 24, 108);
   } else if (templateId === 1) {
@@ -298,38 +490,47 @@ function renderTemplate(
     // Top bar
     ctx.fillStyle = '#0a1936';
     ctx.fillRect(0, 0, WIDTH, 110);
-    ctx.fillStyle = '#dc2626';
-    ctx.fillRect(36, 20, 390, 68);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 38px ' + FF;
-    ctx.fillText(badge.toUpperCase(), 54, 67);
+    if (badge) {
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(36, 20, 390, 68);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 38px ' + FF;
+      ctx.fillText(badge.toUpperCase(), 54, 67);
+    }
 
     if (loc) {
       ctx.fillStyle = '#f8fafc';
       ctx.font = 'bold 36px ' + FF;
-      ctx.fillText(`📍 ${loc}`, 455, 67);
+      ctx.fillText(`📍 ${loc}`, badge ? 455 : 44, 67);
     }
     drawLogoBadge(1150, 12, 86);
 
-    // Bottom red headline bar
-    ctx.fillStyle = '#dc2626';
-    ctx.fillRect(0, 500, WIDTH, 105);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 50px ' + FF;
-    drawWrappedText(ctx, headline, 44, 568, 1190, 54, 1);
+    // Bottom red headline bar (only if headline is present)
+    if (headline) {
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(0, 500, WIDTH, 105);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 50px ' + FF;
+      drawWrappedText(ctx, headline, 44, 568, 1190, 54, 1);
+    }
 
     // Bottom navy summary + footer
-    ctx.fillStyle = '#0a1936';
-    ctx.fillRect(0, 605, WIDTH, 115);
-    ctx.fillStyle = '#f1f5f9';
-    ctx.font = '600 28px ' + FF;
-    drawWrappedText(ctx, sub || site, 44, 650, 860, 36, 2);
-
-    ctx.fillStyle = '#dc2626';
-    ctx.fillRect(920, 628, 326, 54);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 24px ' + FF;
-    ctx.fillText(site, 940, 663);
+    if (sub || site) {
+      ctx.fillStyle = '#0a1936';
+      ctx.fillRect(0, 605, WIDTH, 115);
+      if (sub) {
+        ctx.fillStyle = '#f1f5f9';
+        ctx.font = '600 28px ' + FF;
+        drawWrappedText(ctx, sub, 44, 650, 860, 36, 2);
+      }
+      if (site) {
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(920, 628, 326, 54);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 24px ' + FF;
+        ctx.fillText(site, 940, 663);
+      }
+    }
   } else if (templateId === 2) {
     // Template 3: Lower-Third News Ticker
     drawCoverImage(ctx, source, srcW, srcH, 0, 0, WIDTH, HEIGHT);
@@ -344,28 +545,34 @@ function renderTemplate(
     drawLogoBadge(1140, 28, 104);
 
     // Badge + Location pill
-    ctx.fillStyle = '#dc2626';
-    ctx.fillRect(48, 408, 320, 54);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 30px ' + FF;
-    ctx.fillText(badge.toUpperCase(), 66, 445);
+    if (badge) {
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(48, 408, 320, 54);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 30px ' + FF;
+      ctx.fillText(badge.toUpperCase(), 66, 445);
+    }
 
     if (loc) {
       ctx.fillStyle = '#facc15';
       ctx.font = 'bold 30px ' + FF;
-      ctx.fillText(`📍 ${loc}`, 390, 445);
+      ctx.fillText(`📍 ${loc}`, badge ? 390 : 48, 445);
     }
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 54px ' + FF;
-    drawWrappedText(ctx, headline, 48, 524, 1180, 62, 2);
+    if (headline) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 54px ' + FF;
+      drawWrappedText(ctx, headline, 48, 524, 1180, 62, 2);
+    }
 
     // Yellow/Red ticker bar
-    ctx.fillStyle = '#facc15';
-    ctx.fillRect(0, 656, WIDTH, 64);
-    ctx.fillStyle = '#0a1936';
-    ctx.font = 'bold 28px ' + FF;
-    ctx.fillText(`${sub ? `${sub}  •  ` : ''}${site}`, 48, 698);
+    if (sub || site) {
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(0, 656, WIDTH, 64);
+      ctx.fillStyle = '#0a1936';
+      ctx.font = 'bold 28px ' + FF;
+      ctx.fillText([sub, site].filter(Boolean).join('  •  '), 48, 698);
+    }
   } else if (templateId === 3) {
     // Template 4: Bold Red Alert
     ctx.fillStyle = '#7f1d1d';
@@ -376,11 +583,13 @@ function renderTemplate(
     ctx.lineWidth = 8;
     ctx.strokeRect(540, 36, 704, 648);
 
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(40, 44, 340, 60);
-    ctx.fillStyle = '#b91c1c';
-    ctx.font = '900 32px ' + FF;
-    ctx.fillText(badge.toUpperCase(), 58, 85);
+    if (badge) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(40, 44, 340, 60);
+      ctx.fillStyle = '#b91c1c';
+      ctx.font = '900 32px ' + FF;
+      ctx.fillText(badge.toUpperCase(), 58, 85);
+    }
 
     if (loc) {
       ctx.fillStyle = '#fef08a';
@@ -388,22 +597,28 @@ function renderTemplate(
       ctx.fillText(`📍 ${loc}`, 44, 152);
     }
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 54px ' + FF;
-    drawWrappedText(ctx, headline, 44, 232, 468, 64, 4);
+    if (headline) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 54px ' + FF;
+      drawWrappedText(ctx, headline, 44, 232, 468, 64, 4);
+    }
 
-    ctx.fillStyle = '#fecaca';
-    ctx.font = '600 28px ' + FF;
-    drawWrappedText(ctx, sub, 44, 510, 468, 38, 3);
+    if (sub) {
+      ctx.fillStyle = '#fecaca';
+      ctx.font = '600 28px ' + FF;
+      drawWrappedText(ctx, sub, 44, 510, 468, 38, 3);
+    }
 
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(40, 634, 460, 50);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 26px ' + FF;
-    ctx.fillText(site, 58, 668);
+    if (site) {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(40, 634, 460, 50);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 26px ' + FF;
+      ctx.fillText(site, 58, 668);
+    }
 
     drawLogoBadge(1130, 52, 92);
-  } else {
+  } else if (templateId === 4) {
     // Template 5: Navy & Gold Editorial
     ctx.fillStyle = '#0b132b';
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
@@ -415,25 +630,202 @@ function renderTemplate(
 
     drawLogoBadge(1130, 38, 106);
 
-    ctx.fillStyle = '#f59e0b';
-    ctx.fillRect(800, 170, 420, 6);
-    ctx.fillStyle = '#fbbf24';
-    ctx.font = '800 30px ' + FF;
-    ctx.fillText((loc ? `${loc} • ` : '') + badge.toUpperCase(), 800, 148);
+    const topLabel = [loc, badge.toUpperCase()].filter(Boolean).join(' • ');
+    if (topLabel) {
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(800, 170, 420, 6);
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = '800 30px ' + FF;
+      ctx.fillText(topLabel, 800, 148);
+    }
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 50px ' + FF;
-    drawWrappedText(ctx, headline, 800, 244, 440, 60, 4);
+    if (headline) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 50px ' + FF;
+      drawWrappedText(ctx, headline, 800, 244, 440, 60, 4);
+    }
 
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = '500 28px ' + FF;
-    drawWrappedText(ctx, sub, 800, 505, 440, 38, 3);
+    if (sub) {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '500 28px ' + FF;
+      drawWrappedText(ctx, sub, 800, 505, 440, 38, 3);
+    }
 
-    ctx.fillStyle = '#d97706';
-    ctx.fillRect(800, 624, 440, 52);
-    ctx.fillStyle = '#0b132b';
-    ctx.font = '900 26px ' + FF;
-    ctx.fillText(site, 820, 659);
+    if (site) {
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(800, 624, 440, 52);
+      ctx.fillStyle = '#0b132b';
+      ctx.font = '900 26px ' + FF;
+      ctx.fillText(site, 820, 659);
+    }
+  } else if (templateId === 5) {
+    // Template 6: Yellow & Black Dual Bar (Aaj Tak style)
+    ctx.fillStyle = '#09090b';
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    const yellowText = [loc, badge].filter(Boolean).join(': ');
+    const yellowH = yellowText ? 114 : 0;
+    const blackH = headline ? 124 : 0;
+    const topUsed = yellowH + blackH;
+
+    drawCoverImage(ctx, source, srcW, srcH, 0, topUsed, WIDTH, HEIGHT - topUsed);
+
+    if (yellowText) {
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(0, 0, WIDTH, yellowH);
+      ctx.fillStyle = '#09090b';
+      ctx.font = '900 58px ' + FF;
+      drawCenteredText(ctx, yellowText, WIDTH / 2 - 40, 78, WIDTH - 180, 62, 1);
+    }
+
+    if (headline) {
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(0, yellowH, WIDTH, blackH);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 52px ' + FF;
+      drawCenteredText(ctx, headline, WIDTH / 2 - 40, yellowH + 60, WIDTH - 180, 56, 2);
+    }
+
+    drawLogoBadge(1148, 18, 108);
+
+    if (site) {
+      ctx.fillStyle = 'rgba(9, 9, 11, 0.85)';
+      ctx.fillRect(28, HEIGHT - 56, 360, 40);
+      ctx.fillStyle = '#facc15';
+      ctx.font = 'bold 22px ' + FF;
+      ctx.fillText(site, 44, HEIGHT - 28);
+    }
+  } else if (templateId === 6) {
+    // Template 7: Crimson Super Exclusive (Studio Glow + Centered White Banner)
+    const grad = ctx.createRadialGradient(WIDTH / 2, HEIGHT / 2, 80, WIDTH / 2, HEIGHT / 2, 780);
+    grad.addColorStop(0, '#b91c1c');
+    grad.addColorStop(1, '#450a0a');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    // Framed media box at top center
+    drawCoverImage(ctx, source, srcW, srcH, 160, 26, 960, 360);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(160, 26, 960, 360);
+
+    drawLogoBadge(1152, 26, 96);
+
+    // Centered yellow headline above white banner
+    if (headline) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.6)';
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = '#fef08a';
+      ctx.font = '900 46px ' + FF;
+      drawCenteredText(ctx, headline, WIDTH / 2, 448, WIDTH - 140, 52, 2);
+      ctx.restore();
+    }
+
+    // Bold centered white banner
+    if (badge) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(140, 540, WIDTH - 280, 102);
+      ctx.fillStyle = '#991b1b';
+      ctx.font = '900 58px ' + FF;
+      drawCenteredText(ctx, badge.toUpperCase(), WIDTH / 2, 610, WIDTH - 320, 60, 1);
+    }
+
+    const footerMeta = [loc, site].filter(Boolean).join('  •  ');
+    if (footerMeta) {
+      ctx.fillStyle = '#fecaca';
+      ctx.font = 'bold 24px ' + FF;
+      drawCenteredText(ctx, footerMeta, WIDTH / 2, 686, WIDTH - 200, 28, 1);
+    }
+  } else if (templateId === 7) {
+    // Template 8: White & Red News Card
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    // Bold diagonal red accent on top-left
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(460, 0);
+    ctx.lineTo(200, 390);
+    ctx.lineTo(0, 390);
+    ctx.closePath();
+    ctx.fillStyle = '#dc2626';
+    ctx.fill();
+    ctx.restore();
+
+    // Framed media on top
+    drawCoverImage(ctx, source, srcW, srcH, 170, 24, 940, 365);
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(170, 24, 940, 365);
+
+    drawLogoBadge(1148, 26, 96);
+
+    // Centered bold black headline
+    if (headline) {
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '900 56px ' + FF;
+      drawCenteredText(ctx, headline, WIDTH / 2, 468, WIDTH - 120, 64, 2);
+    }
+
+    // Centered bold red sub-headline / badge
+    const redLine = sub || badge;
+    if (redLine) {
+      ctx.fillStyle = '#dc2626';
+      ctx.font = '900 46px ' + FF;
+      drawCenteredText(ctx, redLine, WIDTH / 2, 618, WIDTH - 120, 52, 1);
+    }
+
+    const cardFooter = [loc, site].filter(Boolean).join(' • ');
+    if (cardFooter) {
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 24px ' + FF;
+      drawCenteredText(ctx, cardFooter, WIDTH / 2, 684, WIDTH - 200, 28, 1);
+    }
+  } else {
+    // Template 9: Red Tag & Yellow Bold (Split Broadcast)
+    ctx.fillStyle = '#09090b';
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    drawCoverImage(ctx, source, srcW, srcH, 0, 0, 580, HEIGHT);
+
+    const fade = ctx.createLinearGradient(420, 0, 600, 0);
+    fade.addColorStop(0, 'rgba(9,9,11,0)');
+    fade.addColorStop(1, 'rgba(9,9,11,1)');
+    ctx.fillStyle = fade;
+    ctx.fillRect(420, 0, 180, HEIGHT);
+
+    drawLogoBadge(1152, 26, 96);
+
+    // Red tag box on top-right
+    const tagText = [loc, badge].filter(Boolean).join(' • ');
+    if (tagText) {
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(580, 48, 530, 84);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 44px ' + FF;
+      drawCenteredText(ctx, tagText, 845, 105, 490, 48, 1);
+    }
+
+    // Large bright yellow headline with shadow
+    if (headline) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.75)';
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = '#facc15';
+      ctx.font = '900 62px ' + FF;
+      drawWrappedText(ctx, headline, 580, 224, 650, 74, 4);
+      ctx.restore();
+    }
+
+    if (site) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(580, 594, 380, 68);
+      ctx.fillStyle = '#09090b';
+      ctx.font = '900 26px ' + FF;
+      ctx.fillText(site, 602, 637);
+    }
   }
 }
 
@@ -479,7 +871,7 @@ export function ThumbnailGenerator({
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => setLogoImg(img);
-    img.src = savedLogo || '/logo.jpg';
+    img.src = savedLogo || '/default-channel-logo.jpg';
   }, []);
 
   function handleLogoUpload(file: File | null) {
@@ -506,7 +898,7 @@ export function ThumbnailGenerator({
       renderTemplate(offscreen, tpl.id, src.el, src.w, src.h, aspectRatio, {
         location,
         badge,
-        headline: headline || defaultHeadline || 'BREAKING NEWS',
+        headline: headline || defaultHeadline,
         subheadline: subheadline || defaultSubheadline,
         website,
         fontFamily,
@@ -623,7 +1015,7 @@ export function ThumbnailGenerator({
       renderTemplate(offscreen, idx, src.el, src.w, src.h, ratio, {
         location,
         badge,
-        headline: headline || defaultHeadline || 'BREAKING NEWS',
+        headline: headline || defaultHeadline,
         subheadline: subheadline || defaultSubheadline,
         website,
         fontFamily,
@@ -779,43 +1171,78 @@ export function ThumbnailGenerator({
       </div>
 
       {/* Editable text fields for thumbnail */}
-      <div className="grid gap-2.5 text-xs sm:grid-cols-3">
-        <input
-          type="text"
-          value={location}
-          onChange={(e) => setLocation(e.target.value)}
-          placeholder="Location (e.g. Ranchi / गुमला)"
-          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-900"
-        />
-        <input
-          type="text"
-          value={badge}
-          onChange={(e) => setBadge(e.target.value)}
-          placeholder="Badge (BREAKING NEWS)"
-          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-900"
-        />
-        <input
-          type="text"
-          value={website}
-          onChange={(e) => setWebsite(e.target.value)}
-          placeholder="Website (www.globalawaaz.com)"
-          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-900"
-        />
-        <input
-          type="text"
-          value={headline}
-          onChange={(e) => setHeadline(e.target.value)}
-          placeholder="Thumbnail headline (defaults to title)"
-          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-900 sm:col-span-2"
-        />
-        <input
-          type="text"
-          value={subheadline}
-          onChange={(e) => setSubheadline(e.target.value)}
-          placeholder="Sub-headline"
-          className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-900"
-        />
-        <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-700 hover:border-indigo-400 sm:col-span-3">
+      <div className="space-y-2 rounded-xl border border-slate-200/80 bg-white/80 p-3 text-xs">
+        <div className="flex items-center justify-between">
+          <span className="font-semibold text-slate-700">
+            Edit Thumbnail Text (clear any field to hide it)
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setLocation('');
+              setBadge('');
+              setWebsite('');
+              setHeadline('');
+              setSubheadline('');
+            }}
+            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-100"
+          >
+            Clear All Text
+          </button>
+        </div>
+        <div className="grid gap-2.5 sm:grid-cols-3">
+          <label className="flex flex-col gap-1">
+            <span className="font-medium text-slate-500">Location</span>
+            <input
+              type="text"
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="e.g. Ranchi / धनबाद"
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-900"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-medium text-slate-500">Tag / Badge</span>
+            <input
+              type="text"
+              value={badge}
+              onChange={(e) => setBadge(e.target.value)}
+              placeholder="e.g. BREAKING NEWS"
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-900"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-medium text-slate-500">Website / Channel</span>
+            <input
+              type="text"
+              value={website}
+              onChange={(e) => setWebsite(e.target.value)}
+              placeholder="e.g. www.globalawaaz.com"
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-900"
+            />
+          </label>
+          <label className="flex flex-col gap-1 sm:col-span-2">
+            <span className="font-medium text-slate-500">Thumbnail Headline</span>
+            <input
+              type="text"
+              value={headline}
+              onChange={(e) => setHeadline(e.target.value)}
+              placeholder="Main headline text (defaults to post title)"
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-900"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="font-medium text-slate-500">Sub-headline</span>
+            <input
+              type="text"
+              value={subheadline}
+              onChange={(e) => setSubheadline(e.target.value)}
+              placeholder="Optional second line"
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-900"
+            />
+          </label>
+        </div>
+        <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-700 hover:border-indigo-400">
           <span className="font-medium">Channel Logo (replaces PostPilot logo on thumbnails)</span>
           <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700">
             Upload Logo
@@ -866,7 +1293,7 @@ export function ThumbnailGenerator({
       )}
 
       {/* 5 Thumbnail Option Cards */}
-      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-3">
         {TEMPLATES.map((tpl, idx) => {
           const url = previews[idx];
           const isSelected = selectedIdx === idx;
