@@ -52,6 +52,7 @@ export class FacebookPublisher implements PlatformPublisher {
       file_url: input.videoUrl,
       title: input.title,
       description: fullDescription,
+      published: 'true',
       access_token: accessToken,
     });
 
