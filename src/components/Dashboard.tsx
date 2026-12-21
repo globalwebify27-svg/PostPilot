@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
@@ -141,7 +141,7 @@ export default function Dashboard() {
     twitter: false,
   });
   const [selectedAccountIds, setSelectedAccountIds] = useState<Partial<Record<PlatformKey, string>>>({});
-  const [dateFilter, setDateFilter] = useState<DateFilterOption>('all');
+  const [dateFilter, setDateFilter] = useState<DateFilterOption>('today');
   const [customDate, setCustomDate] = useState('');
   const [platformFilter, setPlatformFilter] = useState<PlatformFilterOption>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilterOption>('all');
@@ -224,6 +224,16 @@ export default function Dashboard() {
     setHistoryPage(1);
   }, [dateFilter, customDate, platformFilter, statusFilter, historySearch, pageSize]);
 
+  const tasksByVideoId = useMemo(() => {
+    const map = new Map<string, PublishingTaskRecord[]>();
+    for (const t of tasks) {
+      const list = map.get(t.videoId);
+      if (list) list.push(t);
+      else map.set(t.videoId, [t]);
+    }
+    return map;
+  }, [tasks]);
+
   useEffect(() => {
     if (!videoFile) {
       setVideoPreviewUrl(null);
@@ -269,8 +279,7 @@ export default function Dashboard() {
     ratio?: AspectRatioOption
   ): Promise<{ assetId: string; url: string; durationSeconds?: number; fileSizeBytes?: number }> {
     const sigRes = await fetch(
-      `/api/cloudinary/signature?folder=${encodeURIComponent(folder)}&resourceType=${resourceType}${
-        ratio ? `&aspectRatio=${encodeURIComponent(ratio)}` : ''
+      `/api/cloudinary/signature?folder=${encodeURIComponent(folder)}&resourceType=${resourceType}${ratio ? `&aspectRatio=${encodeURIComponent(ratio)}` : ''
       }`
     );
     if (!sigRes.ok) throw new Error('Could not get upload signature');
@@ -677,11 +686,7 @@ export default function Dashboard() {
   const isPlatformConnected = (p: PlatformKey) => accounts.some((a) => a.platform === p);
 
   return (
-    <div
-      className={`mx-auto px-4 py-8 sm:px-6 transition-all ${
-        activeTab === 'publish' ? 'max-w-[1440px]' : 'max-w-4xl'
-      }`}
-    >
+    <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
       {/* Premium Light Header */}
       <header className="mb-7 flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -777,11 +782,10 @@ export default function Dashboard() {
             key={tab.id}
             type="button"
             onClick={() => setActiveTab(tab.id)}
-            className={`flex-1 rounded-xl py-2.5 text-sm font-semibold transition ${
-              activeTab === tab.id
+            className={`flex-1 rounded-xl py-2.5 text-sm font-semibold transition ${activeTab === tab.id
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-500 hover:text-slate-900'
-            }`}
+              }`}
           >
             {tab.label}
           </button>
@@ -790,11 +794,10 @@ export default function Dashboard() {
 
       {feedback && (
         <div
-          className={`mb-6 flex items-center gap-2.5 rounded-2xl border px-4 py-3 text-sm font-medium ${
-            feedback.type === 'ok'
+          className={`mb-6 flex items-center gap-2.5 rounded-2xl border px-4 py-3 text-sm font-medium ${feedback.type === 'ok'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
               : 'border-rose-200 bg-rose-50 text-rose-800'
-          }`}
+            }`}
         >
           {feedback.type === 'ok' ? (
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
@@ -805,13 +808,18 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* TAB 1: PUBLISH */}
-      {activeTab === 'publish' && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-          <form
-            onSubmit={handlePublishVideo}
-            className="space-y-6 rounded-3xl border border-slate-200/90 bg-white p-6 shadow-lg shadow-slate-200/50 sm:p-7 lg:col-span-6"
-          >
+      {/* TAB 1: PUBLISH (kept mounted via CSS so tab switching is instant & preserves thumbnails) */}
+      <div
+        className={
+          activeTab === 'publish'
+            ? 'grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start'
+            : 'hidden'
+        }
+      >
+        <form
+          onSubmit={handlePublishVideo}
+          className="space-y-6 rounded-3xl border border-slate-200/90 bg-white p-6 shadow-lg shadow-slate-200/50 sm:p-7 lg:col-span-6"
+        >
           <div>
             <div className="mb-2 flex items-center justify-between">
               <label className="block text-sm font-semibold text-slate-800">
@@ -943,13 +951,12 @@ export default function Dashboard() {
                       onClick={() =>
                         setSelectedPlatforms((prev) => ({ ...prev, [p]: !prev[p] }))
                       }
-                      className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-medium capitalize transition ${
-                        disabledForPhoto
+                      className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-medium capitalize transition ${disabledForPhoto
                           ? 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300'
                           : active
-                          ? 'border-indigo-500 bg-indigo-50 text-indigo-700 shadow-sm'
-                          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
-                      }`}
+                            ? 'border-indigo-500 bg-indigo-50 text-indigo-700 shadow-sm'
+                            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                        }`}
                     >
                       <PlatformIcon platform={p} className="h-4 w-4" />
                       <span>
@@ -973,34 +980,34 @@ export default function Dashboard() {
             {(Object.keys(selectedPlatforms) as PlatformKey[]).some(
               (p) => selectedPlatforms[p] && accounts.filter((a) => a.platform === p).length > 1
             ) && (
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                {(Object.keys(selectedPlatforms) as PlatformKey[])
-                  .filter((p) => selectedPlatforms[p] && accounts.filter((a) => a.platform === p).length > 1)
-                  .map((p) => {
-                    const list = accounts.filter((a) => a.platform === p);
-                    return (
-                      <div key={p} className="text-xs">
-                        <span className="mb-1 block font-medium capitalize text-slate-600">
-                          Choose {p} account
-                        </span>
-                        <select
-                          value={selectedAccountIds[p] || list[0]?._id || ''}
-                          onChange={(e) =>
-                            setSelectedAccountIds((prev) => ({ ...prev, [p]: e.target.value }))
-                          }
-                          className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-slate-900"
-                        >
-                          {list.map((a) => (
-                            <option key={a._id} value={a._id}>
-                              {a.accountName}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    );
-                  })}
-              </div>
-            )}
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  {(Object.keys(selectedPlatforms) as PlatformKey[])
+                    .filter((p) => selectedPlatforms[p] && accounts.filter((a) => a.platform === p).length > 1)
+                    .map((p) => {
+                      const list = accounts.filter((a) => a.platform === p);
+                      return (
+                        <div key={p} className="text-xs">
+                          <span className="mb-1 block font-medium capitalize text-slate-600">
+                            Choose {p} account
+                          </span>
+                          <select
+                            value={selectedAccountIds[p] || list[0]?._id || ''}
+                            onChange={(e) =>
+                              setSelectedAccountIds((prev) => ({ ...prev, [p]: e.target.value }))
+                            }
+                            className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-slate-900"
+                          >
+                            {list.map((a) => (
+                              <option key={a._id} value={a._id}>
+                                {a.accountName}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
           </div>
 
           <div>
@@ -1105,22 +1112,21 @@ export default function Dashboard() {
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             {submitting ? 'Publishing...' : 'Upload & Publish Now'}
           </button>
-          </form>
+        </form>
 
-          <div className="lg:sticky lg:top-4 lg:col-span-6 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:pr-1">
-            <PlatformPreviews
-              title={videoTitle}
-              caption={commonDescription}
-              mediaType={mediaType}
-              mediaPreviewUrl={videoPreviewUrl}
-              thumbnailsByRatio={thumbnailsByRatio}
-              fallbackThumbnailFile={thumbnailFile}
-              channelRatios={channelRatios}
-              selectedPlatforms={selectedPlatforms}
-            />
-          </div>
+        <div className="lg:sticky lg:top-4 lg:col-span-6 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:pr-1">
+          <PlatformPreviews
+            title={videoTitle}
+            caption={commonDescription}
+            mediaType={mediaType}
+            mediaPreviewUrl={videoPreviewUrl}
+            thumbnailsByRatio={thumbnailsByRatio}
+            fallbackThumbnailFile={thumbnailFile}
+            channelRatios={channelRatios}
+            selectedPlatforms={selectedPlatforms}
+          />
         </div>
-      )}
+      </div>
 
       {/* TAB 2: VIDEOS & HISTORY */}
       {activeTab === 'history' && (() => {
@@ -1128,7 +1134,7 @@ export default function Dashboard() {
         const filteredVideos = videos.filter((video) => {
           if (!matchesDateFilter(video.createdAt, dateFilter, customDate)) return false;
           if (q && !video.title.toLowerCase().includes(q)) return false;
-          const vTasks = tasks.filter((t) => t.videoId === video._id);
+          const vTasks = tasksByVideoId.get(video._id) ?? [];
           if (platformFilter !== 'all') {
             const hasPlatform = vTasks.some((t) => t.platform === platformFilter);
             if (!hasPlatform) return false;
@@ -1151,175 +1157,173 @@ export default function Dashboard() {
         const paginatedVideos = filteredVideos.slice(startIdx, startIdx + pageSize);
 
         return (
-        <div className="space-y-4">
-          <HistoryAnalyticsReport
-            videos={videos}
-            tasks={tasks}
-            dateFilter={dateFilter}
-            onDateFilterChange={setDateFilter}
-            customDate={customDate}
-            onCustomDateChange={setCustomDate}
-            platformFilter={platformFilter}
-            onPlatformFilterChange={setPlatformFilter}
-            statusFilter={statusFilter}
-            onStatusFilterChange={setStatusFilter}
-            searchQuery={historySearch}
-            onSearchQueryChange={setHistorySearch}
-            filteredVideos={filteredVideos}
-          />
-          {filteredVideos.length === 0 ? (
-            <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 shadow-sm">
-              {videos.length === 0 ? 'No videos uploaded yet.' : 'No posts match the selected filter.'}
-            </div>
-          ) : (
-            paginatedVideos.map((video) => {
-              const videoTasks = tasks.filter((t) => t.videoId === video._id);
-              return (
-                <div
-                  key={video._id}
-                  className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm"
-                >
-                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h3 className="font-semibold text-slate-900">{video.title}</h3>
-                      <p className="text-xs text-slate-500">
-                        Uploaded {new Date(video.createdAt).toLocaleString()} · Storage:{' '}
-                        <span className="font-semibold text-slate-700">{video.storageStatus}</span>
-                      </p>
-                    </div>
-                    {video.storageStatus === 'stored' && (
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteVideo(video._id)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" /> Delete from Cloudinary
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="space-y-2">
-                    {videoTasks.map((t) => (
-                      <div
-                        key={t._id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/80 px-4 py-2.5 text-xs"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <PlatformIcon platform={t.platform} className="h-4 w-4" />
-                          <span className="font-semibold capitalize text-slate-900">
-                            {t.platform === 'twitter' ? 'Twitter (X)' : t.platform}
-                          </span>
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 font-semibold ${
-                              t.status === 'published'
-                                ? 'bg-emerald-100 text-emerald-700'
-                                : t.status === 'failed'
-                                ? 'bg-rose-100 text-rose-700'
-                                : 'bg-amber-100 text-amber-700'
-                            }`}
-                          >
-                            {t.status}
-                          </span>
-                          {t.lastError && <span className="text-rose-600">{t.lastError}</span>}
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          {t.publishedUrl && (
-                            <a
-                              href={t.publishedUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:underline"
-                            >
-                              Open Post <ExternalLink className="h-3 w-3" />
-                            </a>
-                          )}
-                          {t.status === 'failed' && (
-                            <button
-                              type="button"
-                              onClick={() => void handleRetry(t._id)}
-                              className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 font-semibold text-amber-800 hover:bg-amber-200"
-                            >
-                              <RotateCcw className="h-3 w-3" /> Retry
-                            </button>
-                          )}
-                        </div>
+          <div className="space-y-4">
+            <HistoryAnalyticsReport
+              videos={videos}
+              tasks={tasks}
+              dateFilter={dateFilter}
+              onDateFilterChange={setDateFilter}
+              customDate={customDate}
+              onCustomDateChange={setCustomDate}
+              platformFilter={platformFilter}
+              onPlatformFilterChange={setPlatformFilter}
+              statusFilter={statusFilter}
+              onStatusFilterChange={setStatusFilter}
+              searchQuery={historySearch}
+              onSearchQueryChange={setHistorySearch}
+              filteredVideos={filteredVideos}
+            />
+            {filteredVideos.length === 0 ? (
+              <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 shadow-sm">
+                {videos.length === 0 ? 'No videos uploaded yet.' : 'No posts match the selected filter.'}
+              </div>
+            ) : (
+              paginatedVideos.map((video) => {
+                const videoTasks = tasksByVideoId.get(video._id) ?? [];
+                return (
+                  <div
+                    key={video._id}
+                    className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm"
+                  >
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h3 className="font-semibold text-slate-900">{video.title}</h3>
+                        <p className="text-xs text-slate-500">
+                          Uploaded {new Date(video.createdAt).toLocaleString()} · Storage:{' '}
+                          <span className="font-semibold text-slate-700">{video.storageStatus}</span>
+                        </p>
                       </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            })
-          )}
-
-          {filteredVideos.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-xs shadow-sm">
-              <div className="flex items-center gap-3 text-slate-600">
-                <span>
-                  Showing{' '}
-                  <span className="font-semibold text-slate-900">
-                    {startIdx + 1}–{Math.min(startIdx + pageSize, filteredVideos.length)}
-                  </span>{' '}
-                  of <span className="font-semibold text-slate-900">{filteredVideos.length}</span>{' '}
-                  posts
-                </span>
-                <select
-                  value={pageSize}
-                  onChange={(e) => setPageSize(Number(e.target.value))}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-semibold text-slate-700"
-                >
-                  <option value={10}>10 / page</option>
-                  <option value={20}>20 / page</option>
-                  <option value={50}>50 / page</option>
-                </select>
-              </div>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={currentPage <= 1}
-                  onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-40"
-                >
-                  Previous
-                </button>
-                {Array.from({ length: totalPages }, (_, i) => i + 1)
-                  .filter(
-                    (p) =>
-                      p === 1 ||
-                      p === totalPages ||
-                      Math.abs(p - currentPage) <= 1
-                  )
-                  .map((p, idx, arr) => (
-                    <span key={p} className="inline-flex items-center gap-1.5">
-                      {idx > 0 && arr[idx - 1] !== p - 1 && (
-                        <span className="px-1 text-slate-400">…</span>
+                      {video.storageStatus === 'stored' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteVideo(video._id)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-100"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> Delete from Cloudinary
+                        </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => setHistoryPage(p)}
-                        className={`min-w-[32px] rounded-xl px-2.5 py-1.5 font-semibold transition ${
-                          p === currentPage
-                            ? 'bg-indigo-600 text-white shadow-sm'
-                            : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        {p}
-                      </button>
-                    </span>
-                  ))}
-                <button
-                  type="button"
-                  disabled={currentPage >= totalPages}
-                  onClick={() => setHistoryPage((p) => Math.min(totalPages, p + 1))}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-40"
-                >
-                  Next
-                </button>
+                    </div>
+
+                    <div className="space-y-2">
+                      {videoTasks.map((t) => (
+                        <div
+                          key={t._id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/80 px-4 py-2.5 text-xs"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <PlatformIcon platform={t.platform} className="h-4 w-4" />
+                            <span className="font-semibold capitalize text-slate-900">
+                              {t.platform === 'twitter' ? 'Twitter (X)' : t.platform}
+                            </span>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 font-semibold ${t.status === 'published'
+                                  ? 'bg-emerald-100 text-emerald-700'
+                                  : t.status === 'failed'
+                                    ? 'bg-rose-100 text-rose-700'
+                                    : 'bg-amber-100 text-amber-700'
+                                }`}
+                            >
+                              {t.status}
+                            </span>
+                            {t.lastError && <span className="text-rose-600">{t.lastError}</span>}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            {t.publishedUrl && (
+                              <a
+                                href={t.publishedUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:underline"
+                              >
+                                Open Post <ExternalLink className="h-3 w-3" />
+                              </a>
+                            )}
+                            {t.status === 'failed' && (
+                              <button
+                                type="button"
+                                onClick={() => void handleRetry(t._id)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 font-semibold text-amber-800 hover:bg-amber-200"
+                              >
+                                <RotateCcw className="h-3 w-3" /> Retry
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+
+            {filteredVideos.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-xs shadow-sm">
+                <div className="flex items-center gap-3 text-slate-600">
+                  <span>
+                    Showing{' '}
+                    <span className="font-semibold text-slate-900">
+                      {startIdx + 1}–{Math.min(startIdx + pageSize, filteredVideos.length)}
+                    </span>{' '}
+                    of <span className="font-semibold text-slate-900">{filteredVideos.length}</span>{' '}
+                    posts
+                  </span>
+                  <select
+                    value={pageSize}
+                    onChange={(e) => setPageSize(Number(e.target.value))}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-semibold text-slate-700"
+                  >
+                    <option value={10}>10 / page</option>
+                    <option value={20}>20 / page</option>
+                    <option value={50}>50 / page</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1}
+                    onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  {Array.from({ length: totalPages }, (_, i) => i + 1)
+                    .filter(
+                      (p) =>
+                        p === 1 ||
+                        p === totalPages ||
+                        Math.abs(p - currentPage) <= 1
+                    )
+                    .map((p, idx, arr) => (
+                      <span key={p} className="inline-flex items-center gap-1.5">
+                        {idx > 0 && arr[idx - 1] !== p - 1 && (
+                          <span className="px-1 text-slate-400">…</span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setHistoryPage(p)}
+                          className={`min-w-[32px] rounded-xl px-2.5 py-1.5 font-semibold transition ${p === currentPage
+                              ? 'bg-indigo-600 text-white shadow-sm'
+                              : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                        >
+                          {p}
+                        </button>
+                      </span>
+                    ))}
+                  <button
+                    type="button"
+                    disabled={currentPage >= totalPages}
+                    onClick={() => setHistoryPage((p) => Math.min(totalPages, p + 1))}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
         );
       })()}
 
@@ -1334,11 +1338,10 @@ export default function Dashboard() {
             <div className="flex flex-wrap gap-2">
               <a
                 href="/api/auth/youtube"
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                  connectedYoutube
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${connectedYoutube
                     ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                     : 'bg-rose-600 text-white shadow-sm hover:bg-rose-700'
-                }`}
+                  }`}
               >
                 {connectedYoutube ? (
                   <>
@@ -1351,11 +1354,10 @@ export default function Dashboard() {
 
               <a
                 href="/api/auth/meta?target=facebook"
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                  connectedFacebook
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${connectedFacebook
                     ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                     : 'bg-blue-600 text-white shadow-sm hover:bg-blue-700'
-                }`}
+                  }`}
               >
                 {connectedFacebook ? (
                   <>
@@ -1368,11 +1370,10 @@ export default function Dashboard() {
 
               <a
                 href="/api/auth/meta?target=instagram"
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                  connectedInstagram
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${connectedInstagram
                     ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                     : 'bg-pink-600 text-white shadow-sm hover:bg-pink-700'
-                }`}
+                  }`}
               >
                 {connectedInstagram ? (
                   <>
@@ -1385,11 +1386,10 @@ export default function Dashboard() {
 
               <a
                 href="/api/auth/linkedin"
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                  connectedLinkedin
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${connectedLinkedin
                     ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                     : 'bg-blue-700 text-white shadow-sm hover:bg-blue-800'
-                }`}
+                  }`}
               >
                 {connectedLinkedin ? (
                   <>
@@ -1402,11 +1402,10 @@ export default function Dashboard() {
 
               <a
                 href="/api/auth/twitter"
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                  connectedTwitter
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${connectedTwitter
                     ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                     : 'bg-slate-900 text-white shadow-sm hover:bg-slate-800'
-                }`}
+                  }`}
               >
                 {connectedTwitter ? (
                   <>

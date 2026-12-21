@@ -40,6 +40,9 @@ const createVideoSchema = z.object({
 
 export const maxDuration = 60;
 
+let lastCleanupAt = 0;
+const CLEANUP_INTERVAL_MS = 10 * 60 * 1000;
+
 export async function GET() {
   const auth = await requireAdmin();
   if (auth.errorResponse) return auth.errorResponse;
@@ -59,8 +62,11 @@ export async function GET() {
       }
     );
 
-    // Auto-delete Cloudinary media older than 3 days (non-blocking, preserves post history)
-    await cleanupExpiredVideos(3, 5).catch(() => {});
+    // Auto-delete Cloudinary media older than 3 days (throttled to every 10 min)
+    if (Date.now() - lastCleanupAt > CLEANUP_INTERVAL_MS) {
+      lastCleanupAt = Date.now();
+      await cleanupExpiredVideos(3, 5).catch(() => {});
+    }
 
     const [videos, tasks] = await Promise.all([
       Video.find().sort({ createdAt: -1 }).lean(),
