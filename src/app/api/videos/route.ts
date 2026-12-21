@@ -6,6 +6,7 @@ import { PublishingTask } from '@/lib/db/models/PublishingTask';
 import { Video } from '@/lib/db/models/Video';
 import { connectToDatabase } from '@/lib/db/mongoose';
 import { uploadImageBuffer, uploadVideoBuffer } from '@/lib/services/cloudinary';
+import { cleanupExpiredVideos } from '@/lib/services/cleanup';
 import { executePublishTask } from '@/lib/services/publishing/executor';
 
 export const dynamic = 'force-dynamic';
@@ -57,6 +58,9 @@ export async function GET() {
         },
       }
     );
+
+    // Auto-delete Cloudinary media older than 3 days (non-blocking, preserves post history)
+    await cleanupExpiredVideos(3, 5).catch(() => {});
 
     const [videos, tasks] = await Promise.all([
       Video.find().sort({ createdAt: -1 }).lean(),

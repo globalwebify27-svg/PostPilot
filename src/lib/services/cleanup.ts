@@ -33,6 +33,9 @@ export async function manualDeleteVideo(
       video.mediaType === 'image' ? 'image' : 'video'
     );
     finalStatus = cloudResult.status;
+    if (video.thumbnailAssetId) {
+      await deleteFromCloud(video.thumbnailAssetId, 'image').catch(() => {});
+    }
   } else if (video.storageStatus === 'missing') {
     finalStatus = 'missing';
   }
@@ -58,4 +61,40 @@ export async function manualDeleteVideo(
   });
 
   return { storageStatus: finalStatus };
+}
+
+const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
+
+/**
+ * Automatically deletes stored videos/images from Cloudinary older than `retentionDays` (default 3 days)
+ * while preserving all publishing history and post URLs in MongoDB.
+ */
+export async function cleanupExpiredVideos(
+  retentionDays = 3,
+  limit = 10,
+  deleteFromCloud: (
+    assetId: string,
+    resourceType?: 'video' | 'image'
+  ) => Promise<{ status: 'deleted' | 'missing' }> = deleteCloudinaryVideo
+): Promise<{ checked: number; deleted: number }> {
+  const cutoff = new Date(Date.now() - retentionDays * (THREE_DAYS_MS / 3));
+  const expired = await Video.find({
+    storageStatus: 'stored',
+    createdAt: { $lt: cutoff },
+  })
+    .sort({ createdAt: 1 })
+    .limit(limit)
+    .lean();
+
+  let deleted = 0;
+  for (const v of expired) {
+    try {
+      await manualDeleteVideo(v._id.toString(), deleteFromCloud);
+      deleted++;
+    } catch {
+      // Skip if still processing or transient error; next run will retry
+    }
+  }
+
+  return { checked: expired.length, deleted };
 }
