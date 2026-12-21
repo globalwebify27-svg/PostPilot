@@ -20,6 +20,13 @@ import {
 } from 'lucide-react';
 import { PlatformIcon } from './PlatformIcon';
 import { PlatformPreviews } from './PlatformPreviews';
+import {
+  HistoryAnalyticsReport,
+  matchesDateFilter,
+  type DateFilterOption,
+  type PlatformFilterOption,
+  type StatusFilterOption,
+} from './HistoryAnalyticsReport';
 import { type AspectRatioOption, type ChannelKey, ThumbnailGenerator } from './ThumbnailGenerator';
 import { compressVideoInBrowser, shouldCompressVideo } from '@/lib/client/compressVideo';
 
@@ -134,6 +141,13 @@ export default function Dashboard() {
     twitter: false,
   });
   const [selectedAccountIds, setSelectedAccountIds] = useState<Partial<Record<PlatformKey, string>>>({});
+  const [dateFilter, setDateFilter] = useState<DateFilterOption>('all');
+  const [customDate, setCustomDate] = useState('');
+  const [platformFilter, setPlatformFilter] = useState<PlatformFilterOption>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilterOption>('all');
+  const [historySearch, setHistorySearch] = useState('');
+  const [historyPage, setHistoryPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -205,6 +219,10 @@ export default function Dashboard() {
     }, 3000);
     return () => clearInterval(timer);
   }, [adminEmail, tasks, loadDashboard]);
+
+  useEffect(() => {
+    setHistoryPage(1);
+  }, [dateFilter, customDate, platformFilter, statusFilter, historySearch, pageSize]);
 
   useEffect(() => {
     if (!videoFile) {
@@ -1089,7 +1107,7 @@ export default function Dashboard() {
           </button>
           </form>
 
-          <div className="lg:sticky lg:top-6 lg:col-span-6">
+          <div className="lg:sticky lg:top-4 lg:col-span-6 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto lg:pr-1">
             <PlatformPreviews
               title={videoTitle}
               caption={commonDescription}
@@ -1105,14 +1123,56 @@ export default function Dashboard() {
       )}
 
       {/* TAB 2: VIDEOS & HISTORY */}
-      {activeTab === 'history' && (
+      {activeTab === 'history' && (() => {
+        const q = historySearch.trim().toLowerCase();
+        const filteredVideos = videos.filter((video) => {
+          if (!matchesDateFilter(video.createdAt, dateFilter, customDate)) return false;
+          if (q && !video.title.toLowerCase().includes(q)) return false;
+          const vTasks = tasks.filter((t) => t.videoId === video._id);
+          if (platformFilter !== 'all') {
+            const hasPlatform = vTasks.some((t) => t.platform === platformFilter);
+            if (!hasPlatform) return false;
+          }
+          if (statusFilter !== 'all') {
+            const matchesStatus = vTasks.some((t) => {
+              if (platformFilter !== 'all' && t.platform !== platformFilter) return false;
+              return statusFilter === 'processing'
+                ? t.status === 'pending' || t.status === 'processing'
+                : t.status === statusFilter;
+            });
+            if (!matchesStatus) return false;
+          }
+          return true;
+        });
+
+        const totalPages = Math.max(1, Math.ceil(filteredVideos.length / pageSize));
+        const currentPage = Math.min(historyPage, totalPages);
+        const startIdx = (currentPage - 1) * pageSize;
+        const paginatedVideos = filteredVideos.slice(startIdx, startIdx + pageSize);
+
+        return (
         <div className="space-y-4">
-          {videos.length === 0 ? (
+          <HistoryAnalyticsReport
+            videos={videos}
+            tasks={tasks}
+            dateFilter={dateFilter}
+            onDateFilterChange={setDateFilter}
+            customDate={customDate}
+            onCustomDateChange={setCustomDate}
+            platformFilter={platformFilter}
+            onPlatformFilterChange={setPlatformFilter}
+            statusFilter={statusFilter}
+            onStatusFilterChange={setStatusFilter}
+            searchQuery={historySearch}
+            onSearchQueryChange={setHistorySearch}
+            filteredVideos={filteredVideos}
+          />
+          {filteredVideos.length === 0 ? (
             <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500 shadow-sm">
-              No videos uploaded yet.
+              {videos.length === 0 ? 'No videos uploaded yet.' : 'No posts match the selected filter.'}
             </div>
           ) : (
-            videos.map((video) => {
+            paginatedVideos.map((video) => {
               const videoTasks = tasks.filter((t) => t.videoId === video._id);
               return (
                 <div
@@ -1191,8 +1251,77 @@ export default function Dashboard() {
               );
             })
           )}
+
+          {filteredVideos.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-xs shadow-sm">
+              <div className="flex items-center gap-3 text-slate-600">
+                <span>
+                  Showing{' '}
+                  <span className="font-semibold text-slate-900">
+                    {startIdx + 1}–{Math.min(startIdx + pageSize, filteredVideos.length)}
+                  </span>{' '}
+                  of <span className="font-semibold text-slate-900">{filteredVideos.length}</span>{' '}
+                  posts
+                </span>
+                <select
+                  value={pageSize}
+                  onChange={(e) => setPageSize(Number(e.target.value))}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-semibold text-slate-700"
+                >
+                  <option value={10}>10 / page</option>
+                  <option value={20}>20 / page</option>
+                  <option value={50}>50 / page</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                {Array.from({ length: totalPages }, (_, i) => i + 1)
+                  .filter(
+                    (p) =>
+                      p === 1 ||
+                      p === totalPages ||
+                      Math.abs(p - currentPage) <= 1
+                  )
+                  .map((p, idx, arr) => (
+                    <span key={p} className="inline-flex items-center gap-1.5">
+                      {idx > 0 && arr[idx - 1] !== p - 1 && (
+                        <span className="px-1 text-slate-400">…</span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setHistoryPage(p)}
+                        className={`min-w-[32px] rounded-xl px-2.5 py-1.5 font-semibold transition ${
+                          p === currentPage
+                            ? 'bg-indigo-600 text-white shadow-sm'
+                            : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    </span>
+                  ))}
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setHistoryPage((p) => Math.min(totalPages, p + 1))}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
         </div>
-      )}
+        );
+      })()}
 
       {/* TAB 3: ACCOUNTS */}
       {activeTab === 'accounts' && (

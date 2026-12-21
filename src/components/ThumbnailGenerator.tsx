@@ -25,11 +25,7 @@ const TEMPLATES = [
   { id: 0, name: 'Split Breaking (Navy & Red)' },
   { id: 1, name: 'Top-Bottom News Frame' },
   { id: 2, name: 'Lower-Third Ticker' },
-  { id: 3, name: 'Bold Red Alert' },
-  { id: 4, name: 'Navy & Gold Editorial' },
   { id: 5, name: 'Yellow & Black Dual Bar' },
-  { id: 6, name: 'Crimson Super Exclusive' },
-  { id: 7, name: 'White & Red News Card' },
   { id: 8, name: 'Red Tag & Yellow Bold' },
   { id: 9, name: 'ABP Red Pill Card' },
 ] as const;
@@ -187,7 +183,7 @@ function renderTemplate(
     ctx.fill();
     ctx.clip();
     // Fit entire uploaded logo cleanly inside the circular badge
-    const scale = Math.min((size - 14) / opts.logoImg.width, (size - 14) / opts.logoImg.height);
+    const scale = Math.min((size - 8) / opts.logoImg.width, (size - 8) / opts.logoImg.height);
     const lw = opts.logoImg.width * scale;
     const lh = opts.logoImg.height * scale;
     ctx.drawImage(
@@ -199,6 +195,294 @@ function renderTemplate(
     );
     ctx.restore();
   };
+
+  const drawPinIcon = (cx: number, cy: number, size: number) => {
+    ctx.save();
+    ctx.fillStyle = '#e11d2a';
+    ctx.beginPath();
+    ctx.arc(cx, cy - size * 0.15, size * 0.42, Math.PI, 0);
+    ctx.lineTo(cx, cy + size * 0.55);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#091d42';
+    ctx.beginPath();
+    ctx.arc(cx, cy - size * 0.15, size * 0.17, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#e11d2a';
+    ctx.lineWidth = Math.max(2, size * 0.06);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + size * 0.62, size * 0.34, size * 0.1, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  // Template 1: Global Awaaz Signature (exact match to 9:16, 4:5, and 16:9 references)
+  if (templateId === 0) {
+    if (aspectRatio !== '16:9') {
+      const hasHeader = Boolean(badge || loc || opts.logoImg);
+      const headerH = !hasHeader
+        ? 0
+        : badge && loc
+        ? Math.round(HEIGHT * 0.145)
+        : Math.round(HEIGHT * 0.1);
+      const headlineH = headline ? Math.round(HEIGHT * 0.088) : 0;
+      const subH = sub ? Math.round(HEIGHT * (aspectRatio === '9:16' ? 0.115 : 0.105)) : 0;
+      const siteH = site ? Math.round(HEIGHT * 0.062) : 0;
+      const footerH = headlineH + subH + siteH;
+      const mediaY = headerH;
+      const mediaH = HEIGHT - headerH - footerH;
+
+      drawCoverImage(ctx, source, srcW, srcH, 0, mediaY, WIDTH, mediaH);
+
+      if (headerH > 0) {
+        ctx.fillStyle = '#091d42';
+        ctx.fillRect(0, 0, WIDTH, headerH);
+
+        // Two-tone slanted BREAKING | NEWS ribbon
+        if (badge) {
+          const words = badge.trim().split(/\s+/);
+          const part1 = (words[0] || '').toUpperCase();
+          const part2 = words.slice(1).join(' ').toUpperCase();
+          const ribY = Math.round(headerH * 0.14);
+          const ribH = badge && loc ? Math.round(headerH * 0.42) : Math.round(headerH * 0.56);
+          const fontSize = Math.round(ribH * 0.68);
+
+          ctx.save();
+          ctx.font = `italic 900 ${fontSize}px ` + FF;
+          const p1W = ctx.measureText(part1).width + 44;
+          const p2W = part2 ? ctx.measureText(part2).width + 48 : 0;
+
+          // Red slanted first part
+          ctx.fillStyle = '#dc0018';
+          ctx.beginPath();
+          ctx.moveTo(0, ribY);
+          ctx.lineTo(p1W + 18, ribY);
+          ctx.lineTo(p1W, ribY + ribH);
+          ctx.lineTo(0, ribY + ribH);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(part1, 18, ribY + Math.round(ribH * 0.74));
+
+          // Steel-blue slanted second part (e.g. NEWS)
+          if (part2) {
+            ctx.fillStyle = '#0f4c75';
+            ctx.beginPath();
+            ctx.moveTo(p1W + 18, ribY);
+            ctx.lineTo(p1W + p2W + 24, ribY);
+            ctx.lineTo(p1W + p2W + 6, ribY + ribH);
+            ctx.lineTo(p1W, ribY + ribH);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(part2, p1W + 24, ribY + Math.round(ribH * 0.74));
+          }
+          ctx.restore();
+        }
+
+        if (loc) {
+          const locY = badge ? Math.round(headerH * 0.78) : Math.round(headerH * 0.54);
+          drawPinIcon(52, locY - 12, 46);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = 'bold 44px ' + FF;
+          ctx.fillText(loc, 94, locY + 4);
+        }
+
+        // Top-right rounded-square white logo card
+        if (opts.logoImg) {
+          const lSize = Math.min(Math.round(headerH * 0.88), 230);
+          const lx = WIDTH - lSize - 20;
+          const ly = Math.round((headerH - lSize) / 2);
+          ctx.save();
+          drawRoundedRectPath(ctx, lx, ly, lSize, lSize, 22);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.clip();
+          const sc = Math.min((lSize - 10) / opts.logoImg.width, (lSize - 10) / opts.logoImg.height);
+          const lw = opts.logoImg.width * sc;
+          const lh = opts.logoImg.height * sc;
+          ctx.drawImage(opts.logoImg, lx + (lSize - lw) / 2, ly + (lSize - lh) / 2, lw, lh);
+          ctx.restore();
+        }
+      }
+
+      let curY = HEIGHT - footerH;
+
+      // Red headline bar with slanted navy left accent + thin white bottom divider
+      if (headline && headlineH > 0) {
+        ctx.fillStyle = '#dc0018';
+        ctx.fillRect(0, curY, WIDTH, headlineH);
+
+        ctx.fillStyle = '#091d42';
+        ctx.beginPath();
+        ctx.moveTo(0, curY);
+        ctx.lineTo(36, curY);
+        ctx.lineTo(90, curY + headlineH);
+        ctx.lineTo(0, curY + headlineH);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `900 ${Math.round(headlineH * 0.56)}px ` + FF;
+        drawCenteredText(
+          ctx,
+          headline,
+          WIDTH / 2 + 12,
+          curY + Math.round(headlineH * 0.68),
+          WIDTH - 140,
+          Math.round(headlineH * 0.64),
+          1
+        );
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, curY + headlineH - 4, WIDTH, 4);
+        curY += headlineH;
+      }
+
+      // Navy sub-headline bar
+      if (sub && subH > 0) {
+        ctx.fillStyle = '#091d42';
+        ctx.fillRect(0, curY, WIDTH, subH);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '700 38px ' + FF;
+        drawCenteredText(
+          ctx,
+          sub,
+          WIDTH / 2,
+          curY + Math.round(subH * 0.36),
+          WIDTH - 64,
+          48,
+          aspectRatio === '9:16' ? 3 : 2
+        );
+        curY += subH;
+      }
+
+      // Red website footer bar
+      if (site && siteH > 0) {
+        ctx.fillStyle = '#dc0018';
+        ctx.fillRect(0, curY, WIDTH, siteH);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '700 44px Georgia, "Times New Roman", serif';
+        drawCenteredText(ctx, site, WIDTH / 2, curY + Math.round(siteH * 0.68), WIDTH - 60, 48, 1);
+      }
+      return;
+    }
+
+    // 16:9 Landscape Global Awaaz Signature
+    drawCoverImage(ctx, source, srcW, srcH, 520, 0, 760, HEIGHT);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(760, 0);
+    ctx.lineTo(620, HEIGHT);
+    ctx.lineTo(0, HEIGHT);
+    ctx.closePath();
+    const navyGrad = ctx.createRadialGradient(340, 380, 40, 340, 380, 520);
+    navyGrad.addColorStop(0, '#0f2c64');
+    navyGrad.addColorStop(1, '#04122c');
+    ctx.fillStyle = navyGrad;
+    ctx.fill();
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = '#dc0018';
+    ctx.stroke();
+    ctx.restore();
+
+    drawLogoBadge(590, 14, 134);
+
+    if (loc) {
+      drawPinIcon(64, 82, 76);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 58px ' + FF;
+      ctx.fillText(loc, 118, 98);
+    }
+
+    let nextY = loc ? 142 : 48;
+
+    if (badge) {
+      const words = badge.trim().split(/\s+/);
+      const line1 = (words[0] || '').toUpperCase();
+      const line2 = words.slice(1).join(' ').toUpperCase();
+
+      ctx.fillStyle = '#e11d1d';
+      ctx.beginPath();
+      ctx.moveTo(0, nextY);
+      ctx.lineTo(676, nextY);
+      ctx.lineTo(656, nextY + 104);
+      ctx.lineTo(0, nextY + 104);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 78px ' + FF;
+      ctx.fillText(line1, 38, nextY + 80);
+      nextY += 104;
+
+      if (line2) {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 84px ' + FF;
+        ctx.fillText(line2, 38, nextY + 80);
+        nextY += 96;
+      } else {
+        nextY += 16;
+      }
+    }
+
+    // Torn / brush-stroke red headline banner
+    if (headline) {
+      const bx = 28;
+      const bw = 590;
+      const bh = 96;
+      const by = Math.max(nextY + 8, 356);
+      ctx.save();
+      ctx.fillStyle = '#c80815';
+      ctx.beginPath();
+      ctx.moveTo(bx + 14, by);
+      ctx.lineTo(bx + bw - 10, by);
+      ctx.lineTo(bx + bw + 6, by + 18);
+      ctx.lineTo(bx + bw - 14, by + 34);
+      ctx.lineTo(bx + bw + 4, by + 54);
+      ctx.lineTo(bx + bw - 16, by + 74);
+      ctx.lineTo(bx + bw, by + bh);
+      ctx.lineTo(bx + 10, by + bh);
+      ctx.lineTo(bx - 6, by + 76);
+      ctx.lineTo(bx + 12, by + 54);
+      ctx.lineTo(bx - 8, by + 32);
+      ctx.lineTo(bx + 10, by + 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 54px ' + FF;
+      drawCenteredText(ctx, headline, bx + bw / 2, by + 67, bw - 36, 58, 1);
+      nextY = by + bh + 18;
+    }
+
+    if (sub) {
+      ctx.fillStyle = '#f1f5f9';
+      ctx.font = '600 28px ' + FF;
+      drawWrappedText(ctx, sub, 38, Math.max(nextY + 26, 512), 540, 38, 2);
+    }
+
+    if (site) {
+      ctx.fillStyle = '#e11d1d';
+      ctx.beginPath();
+      ctx.moveTo(0, 646);
+      ctx.lineTo(540, 646);
+      ctx.lineTo(516, 704);
+      ctx.lineTo(0, 704);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 36px Georgia, "Times New Roman", serif';
+      ctx.fillText(site, 38, 687);
+    }
+    return;
+  }
 
   // Template 10: ABP Red Pill Card (works natively across 9:16, 4:5, and 16:9)
   if (templateId === 9) {
@@ -226,7 +510,7 @@ function renderTemplate(
     if (opts.logoImg || badge || loc) {
       const centerX = WIDTH / 2;
       if (opts.logoImg && (badge || loc)) {
-        const lSize = isPortrait ? 80 : 58;
+        const lSize = isPortrait ? 96 : 70;
         const pillW = isPortrait ? 310 : 280;
         const pillBoxH = isPortrait ? 58 : 44;
         const totalW = lSize + 18 + pillW;
@@ -250,7 +534,7 @@ function renderTemplate(
           1
         );
       } else if (opts.logoImg) {
-        const lSize = isPortrait ? 82 : 60;
+        const lSize = isPortrait ? 98 : 72;
         drawLogoBadge(centerX - lSize / 2, topLogoY, lSize);
       } else if (badge || loc) {
         const pillText = [loc, badge].filter(Boolean).join(' • ').toUpperCase();
@@ -378,8 +662,8 @@ function renderTemplate(
         ctx.fillText(`📍 ${loc}`, 40, badge ? Math.round(headerH * 0.84) : Math.round(headerH * 0.62));
       }
 
-      const logoSize = Math.min(108, headerH - 20);
-      drawLogoBadge(WIDTH - logoSize - 28, Math.round((headerH - logoSize) / 2), logoSize);
+      const logoSize = Math.min(156, headerH - 14);
+      drawLogoBadge(WIDTH - logoSize - 22, Math.round((headerH - logoSize) / 2), logoSize);
     }
 
     // Bottom banner (collapses unused sections so there is zero empty gap)
@@ -503,7 +787,7 @@ function renderTemplate(
       ctx.font = 'bold 36px ' + FF;
       ctx.fillText(`📍 ${loc}`, badge ? 455 : 44, 67);
     }
-    drawLogoBadge(1150, 12, 86);
+    drawLogoBadge(1144, 6, 98);
 
     // Bottom red headline bar (only if headline is present)
     if (headline) {
@@ -542,7 +826,7 @@ function renderTemplate(
     ctx.fillStyle = grad;
     ctx.fillRect(0, 300, WIDTH, 420);
 
-    drawLogoBadge(1140, 28, 104);
+    drawLogoBadge(1124, 22, 124);
 
     // Badge + Location pill
     if (badge) {
@@ -686,7 +970,7 @@ function renderTemplate(
       drawCenteredText(ctx, headline, WIDTH / 2 - 40, yellowH + 60, WIDTH - 180, 56, 2);
     }
 
-    drawLogoBadge(1148, 18, 108);
+    drawLogoBadge(1134, 12, 122);
 
     if (site) {
       ctx.fillStyle = 'rgba(9, 9, 11, 0.85)';
@@ -709,7 +993,7 @@ function renderTemplate(
     ctx.lineWidth = 6;
     ctx.strokeRect(160, 26, 960, 360);
 
-    drawLogoBadge(1152, 26, 96);
+    drawLogoBadge(1136, 20, 118);
 
     // Centered yellow headline above white banner
     if (headline) {
@@ -796,7 +1080,7 @@ function renderTemplate(
     ctx.fillStyle = fade;
     ctx.fillRect(420, 0, 180, HEIGHT);
 
-    drawLogoBadge(1152, 26, 96);
+    drawLogoBadge(1136, 20, 118);
 
     // Red tag box on top-right
     const tagText = [loc, badge].filter(Boolean).join(' • ');
@@ -988,11 +1272,74 @@ export function ThumbnailGenerator({
     };
   }, [mediaPreviewUrl, mediaType, renderAll]);
 
+  const onSelectRef = useRef(onSelectThumbnail);
+  onSelectRef.current = onSelectThumbnail;
+
+  const generateFilesForIndex = useCallback(
+    async (idx: number) => {
+      const src = sourceRef.current;
+      if (!src) return;
+
+      const fontFamily = FONT_STYLES.find((f) => f.id === fontId)?.family ?? FONT_STYLES[0].family;
+      const neededRatios = Array.from(new Set([aspectRatio, ...Object.values(channelRatios)]));
+      const filesByRatio: Partial<Record<AspectRatioOption, File>> = {};
+      const offscreen = document.createElement('canvas');
+
+      for (const ratio of neededRatios) {
+        const tplId = TEMPLATES[idx]?.id ?? 0;
+        renderTemplate(offscreen, tplId, src.el, src.w, src.h, ratio, {
+          location,
+          badge,
+          headline: headline || defaultHeadline,
+          subheadline: subheadline || defaultSubheadline,
+          website,
+          fontFamily,
+          logoImg,
+        });
+        const blob = await new Promise<Blob | null>((resolve) =>
+          offscreen.toBlob((b) => resolve(b), 'image/jpeg', 0.92)
+        );
+        if (blob) {
+          filesByRatio[ratio] = new File(
+            [blob],
+            `thumbnail-style-${idx + 1}-${ratio.replace(':', 'x')}.jpg`,
+            { type: 'image/jpeg' }
+          );
+        }
+      }
+
+      onSelectRef.current(filesByRatio, filesByRatio[aspectRatio] ?? null);
+    },
+    [
+      aspectRatio,
+      channelRatios,
+      location,
+      badge,
+      headline,
+      defaultHeadline,
+      subheadline,
+      defaultSubheadline,
+      website,
+      fontId,
+      logoImg,
+    ]
+  );
+
   useEffect(() => {
     if (sourceRef.current) {
       renderAll();
     }
   }, [renderAll]);
+
+  // Real-time sync: whenever text, title, font, logo, frame, or channel size changes,
+  // re-render the selected template so Live Platform Preview updates immediately.
+  useEffect(() => {
+    if (selectedIdx === null || customThumbPreview || !sourceRef.current) return;
+    const timer = setTimeout(() => {
+      void generateFilesForIndex(selectedIdx);
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [selectedIdx, customThumbPreview, selectedFrameIdx, generateFilesForIndex]);
 
   async function handleChoose(idx: number) {
     if (selectedIdx === idx) {
@@ -1003,37 +1350,7 @@ export function ThumbnailGenerator({
     }
     setSelectedIdx(idx);
     setCustomThumbPreview(null);
-    const src = sourceRef.current;
-    if (!src) return;
-
-    const fontFamily = FONT_STYLES.find((f) => f.id === fontId)?.family ?? FONT_STYLES[0].family;
-    const neededRatios = Array.from(new Set([aspectRatio, ...Object.values(channelRatios)]));
-    const filesByRatio: Partial<Record<AspectRatioOption, File>> = {};
-    const offscreen = document.createElement('canvas');
-
-    for (const ratio of neededRatios) {
-      renderTemplate(offscreen, idx, src.el, src.w, src.h, ratio, {
-        location,
-        badge,
-        headline: headline || defaultHeadline,
-        subheadline: subheadline || defaultSubheadline,
-        website,
-        fontFamily,
-        logoImg,
-      });
-      const blob = await new Promise<Blob | null>((resolve) =>
-        offscreen.toBlob((b) => resolve(b), 'image/jpeg', 0.92)
-      );
-      if (blob) {
-        filesByRatio[ratio] = new File(
-          [blob],
-          `thumbnail-style-${idx + 1}-${ratio.replace(':', 'x')}.jpg`,
-          { type: 'image/jpeg' }
-        );
-      }
-    }
-
-    onSelectThumbnail(filesByRatio, filesByRatio[aspectRatio] ?? null);
+    await generateFilesForIndex(idx);
   }
 
   function handleCustomThumbnailUpload(file: File | null) {
