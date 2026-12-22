@@ -20,6 +20,7 @@ export interface IPublishingTask extends Document {
   caption: string;
   tags: string[];
   hashtags: string[];
+  instagramTags?: string[];
   categoryId: string;
   privacyStatus: YouTubePrivacyStatus;
   thumbnailUrl?: string;
@@ -52,6 +53,7 @@ const PublishingTaskSchema = new Schema<IPublishingTask>(
     caption: { type: String, default: '' },
     tags: { type: [String], default: [] },
     hashtags: { type: [String], default: [] },
+    instagramTags: { type: [String], default: [] },
     categoryId: { type: String, default: '22' }, // YouTube People & Blogs default
     privacyStatus: {
       type: String,

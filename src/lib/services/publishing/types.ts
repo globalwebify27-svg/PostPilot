@@ -10,6 +10,7 @@ export interface PublishInput {
   caption: string;
   tags?: string[];
   hashtags?: string[];
+  instagramTags?: string[];
   categoryId?: string;
   privacyStatus?: YouTubePrivacyStatus;
   thumbnailUrl?: string;

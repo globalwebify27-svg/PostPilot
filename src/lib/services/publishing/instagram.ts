@@ -26,13 +26,24 @@ export class InstagramPublisher implements PlatformPublisher {
     }
 
     const tagsText = formatHashtags(input.hashtags);
+    const handles = Array.from(
+      new Set(
+        (input.instagramTags ?? [])
+          .map((u) => u.trim().replace(/^@+/, ''))
+          .filter(Boolean)
+      )
+    );
     const baseCaption = input.caption || input.description || input.title;
-    const fullCaption = [baseCaption, tagsText].filter(Boolean).join('\n\n');
+    const missingMentions = handles
+      .filter((h) => !new RegExp(`@${h}\\b`, 'i').test(baseCaption))
+      .map((h) => `@${h}`)
+      .join(' ');
+    const fullCaption = [baseCaption, missingMentions, tagsText].filter(Boolean).join('\n\n');
 
     let containerId = input.existingContainerId ?? '';
 
     if (!containerId) {
-      const containerParams: Record<string, string> =
+      const baseParams: Record<string, string> =
         input.mediaType === 'image'
           ? {
               image_url: input.videoUrl,
@@ -47,13 +58,38 @@ export class InstagramPublisher implements PlatformPublisher {
               ...(input.thumbnailUrl ? { cover_url: input.thumbnailUrl } : {}),
             };
 
-      const createRes = await fetch(`https://graph.facebook.com/${version}/${igUserId}/media`, {
+      const taggedParams: Record<string, string> = { ...baseParams };
+      if (handles.length > 0) {
+        if (input.mediaType === 'image') {
+          const userTags = handles.slice(0, 20).map((username, idx, arr) => ({
+            username,
+            x: Number(((idx + 1) / (arr.length + 1)).toFixed(2)),
+            y: 0.5,
+          }));
+          taggedParams.user_tags = JSON.stringify(userTags);
+        } else {
+          taggedParams.collaborators = JSON.stringify(handles.slice(0, 3));
+        }
+      }
+
+      let createRes = await fetch(`https://graph.facebook.com/${version}/${igUserId}/media`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams(containerParams).toString(),
+        body: new URLSearchParams(taggedParams).toString(),
       });
 
-      const createData = (await createRes.json()) as { id?: string; error?: { message?: string } };
+      let createData = (await createRes.json()) as { id?: string; error?: { message?: string } };
+
+      // Fallback: if Meta rejects collaborators/user_tags (e.g. private account), retry with @mentions in caption
+      if ((!createRes.ok || !createData.id) && handles.length > 0) {
+        createRes = await fetch(`https://graph.facebook.com/${version}/${igUserId}/media`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams(baseParams).toString(),
+        });
+        createData = (await createRes.json()) as { id?: string; error?: { message?: string } };
+      }
+
       if (!createRes.ok || !createData.id) {
         throw new Error(
           `Instagram container creation failed (${createRes.status}): ${createData.error?.message ?? JSON.stringify(createData)}`

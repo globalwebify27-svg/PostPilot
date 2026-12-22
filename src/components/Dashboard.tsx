@@ -46,7 +46,8 @@ interface PublishingTaskRecord {
   videoId: string;
   platform: 'youtube' | 'facebook' | 'instagram' | 'linkedin' | 'twitter';
   title: string;
-  status: 'pending' | 'processing' | 'published' | 'failed';
+  status: 'pending' | 'scheduled' | 'processing' | 'published' | 'failed';
+  scheduledAt?: string;
   lastError: string | null;
   publishedUrl: string | null;
   createdAt: string;
@@ -132,6 +133,7 @@ export default function Dashboard() {
   const [youtubeCategory, setYoutubeCategory] = useState('22');
   const [youtubePrivacy, setYoutubePrivacy] = useState<'public' | 'unlisted' | 'private'>('public');
   const [socialHashtags, setSocialHashtags] = useState('');
+  const [instagramTags, setInstagramTags] = useState('');
 
   const [selectedPlatforms, setSelectedPlatforms] = useState<Record<PlatformKey, boolean>>({
     youtube: true,
@@ -148,6 +150,8 @@ export default function Dashboard() {
   const [historySearch, setHistorySearch] = useState('');
   const [historyPage, setHistoryPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [publishMode, setPublishMode] = useState<'now' | 'schedule'>('now');
+  const [scheduleDateTime, setScheduleDateTime] = useState('');
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -209,14 +213,18 @@ export default function Dashboard() {
     void checkSession();
   }, [loadDashboard]);
 
-  // Auto-refresh live task status while any task is pending or processing
+  // Auto-refresh live task status while any task is pending, processing, or scheduled
   useEffect(() => {
     if (!adminEmail) return;
     const hasActive = tasks.some((t) => t.status === 'pending' || t.status === 'processing');
-    if (!hasActive) return;
-    const timer = setInterval(() => {
-      void loadDashboard();
-    }, 3000);
+    const hasScheduled = tasks.some((t) => t.status === 'scheduled');
+    if (!hasActive && !hasScheduled) return;
+    const timer = setInterval(
+      () => {
+        void loadDashboard();
+      },
+      hasActive ? 3000 : 30000
+    );
     return () => clearInterval(timer);
   }, [adminEmail, tasks, loadDashboard]);
 
@@ -482,6 +490,10 @@ export default function Dashboard() {
         .split(/[\s,]+/)
         .map((h) => h.trim())
         .filter(Boolean);
+      const igTagList = instagramTags
+        .split(/[\s,]+/)
+        .map((u) => u.trim().replace(/^@+/, ''))
+        .filter(Boolean);
 
       const platformsPayload = activePlatforms.map((p) => {
         const platformAccounts = accounts.filter((a) => a.platform === p);
@@ -494,11 +506,25 @@ export default function Dashboard() {
           caption: commonDescription,
           tags: p === 'youtube' ? tagsList : [],
           hashtags: p === 'youtube' ? [] : hashtagsList,
+          instagramTags: p === 'instagram' ? igTagList : [],
           categoryId: youtubeCategory,
           privacyStatus: youtubePrivacy,
           thumbnailUrl: uploadedThumbByRatio[channelRatios[p]] || thumbnailUrl,
         };
       });
+
+      if (publishMode === 'schedule') {
+        const chosen = scheduleDateTime ? new Date(scheduleDateTime) : null;
+        if (!chosen || Number.isNaN(chosen.getTime()) || chosen.getTime() <= Date.now() + 30_000) {
+          setFeedback({
+            type: 'err',
+            text: 'Please choose a future date & time (at least 1 minute from now).',
+          });
+          setSubmitting(false);
+          setUploadProgress(null);
+          return;
+        }
+      }
 
       const res = await fetch('/api/videos', {
         method: 'POST',
@@ -514,6 +540,9 @@ export default function Dashboard() {
           durationSeconds: uploaded.durationSeconds,
           fileSizeBytes: uploaded.fileSizeBytes,
           deferPublish: true,
+          ...(publishMode === 'schedule' && scheduleDateTime
+            ? { scheduledAt: new Date(scheduleDateTime).toISOString() }
+            : {}),
           platforms: platformsPayload,
         }),
       });
@@ -525,7 +554,9 @@ export default function Dashboard() {
 
       setFeedback({
         type: 'ok',
-        text: `Uploaded! Publishing to ${createdTasks.length} platform(s) in parallel...`,
+        text: data.scheduled
+          ? `Scheduled for ${new Date(scheduleDateTime).toLocaleString()} across ${createdTasks.length} platform(s)!`
+          : `Uploaded! Publishing to ${createdTasks.length} platform(s) in parallel...`,
       });
 
       setVideoTitle('');
@@ -534,11 +565,16 @@ export default function Dashboard() {
       setThumbnailFile(null);
       setYoutubeTags('');
       setSocialHashtags('');
+      setInstagramTags('');
+      setPublishMode('now');
+      setScheduleDateTime('');
       setActiveTab('history');
       await loadDashboard();
 
-      // Trigger each platform independently; resume automatically if Instagram is still transcoding
-      void Promise.all(createdTasks.map((t) => runTaskUntilDone(t._id)));
+      // Trigger immediately only if not scheduled for the future
+      if (!data.scheduled) {
+        void Promise.all(createdTasks.map((t) => runTaskUntilDone(t._id)));
+      }
     } catch (err) {
       setFeedback({
         type: 'err',
@@ -1008,6 +1044,23 @@ export default function Dashboard() {
                     })}
                 </div>
               )}
+
+            {selectedPlatforms.instagram && (
+              <div className="mt-3 rounded-2xl border border-pink-100 bg-pink-50/50 p-3.5 text-xs">
+                <label className="flex flex-col gap-1.5">
+                  <span className="font-semibold text-slate-800">
+                    Tag People on Instagram (optional)
+                  </span>
+                  <input
+                    type="text"
+                    value={instagramTags}
+                    onChange={(e) => setInstagramTags(e.target.value)}
+                    placeholder="@username1, @username2 (Photos: user tag + mention · Reels: collaborator invite + mention)"
+                    className="w-full rounded-xl border border-pink-200 bg-white px-3 py-2 text-slate-900 placeholder:text-slate-400 focus:border-pink-400 focus:outline-none"
+                  />
+                </label>
+              </div>
+            )}
           </div>
 
           <div>
@@ -1104,13 +1157,150 @@ export default function Dashboard() {
             </div>
           )}
 
+          {/* Publish Time: Now or Schedule */}
+          <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-semibold text-slate-800">4. When to Publish</span>
+              <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setPublishMode('now')}
+                  className={`rounded-lg px-3 py-1.5 transition ${
+                    publishMode === 'now'
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Publish Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPublishMode('schedule');
+                    if (!scheduleDateTime) {
+                      const d = new Date(Date.now() + 60 * 60 * 1000);
+                      const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
+                        2,
+                        '0'
+                      )}-${String(d.getDate()).padStart(2, '0')}`;
+                      const hm = `${String(d.getHours()).padStart(2, '0')}:${String(
+                        d.getMinutes()
+                      ).padStart(2, '0')}`;
+                      setScheduleDateTime(`${ymd}T${hm}`);
+                    }
+                  }}
+                  className={`rounded-lg px-3 py-1.5 transition ${
+                    publishMode === 'schedule'
+                      ? 'bg-indigo-600 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Schedule for Later
+                </button>
+              </div>
+            </div>
+
+            {publishMode === 'schedule' && (() => {
+              const [datePart, timePart] = (scheduleDateTime || '').split('T');
+              const applyDate = (nextDate: string) =>
+                setScheduleDateTime(`${nextDate}T${timePart || '09:00'}`);
+              const applyTime = (nextTime: string) => {
+                const today = new Date();
+                const fallbackDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(
+                  2,
+                  '0'
+                )}-${String(today.getDate()).padStart(2, '0')}`;
+                setScheduleDateTime(`${datePart || fallbackDate}T${nextTime}`);
+              };
+              const setPreset = (target: Date) => {
+                const ymd = `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(
+                  2,
+                  '0'
+                )}-${String(target.getDate()).padStart(2, '0')}`;
+                const hm = `${String(target.getHours()).padStart(2, '0')}:${String(
+                  target.getMinutes()
+                ).padStart(2, '0')}`;
+                setScheduleDateTime(`${ymd}T${hm}`);
+              };
+
+              return (
+                <div className="space-y-2.5 pt-1">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="flex flex-col gap-1 text-xs">
+                      <span className="font-semibold text-slate-600">Publish Date</span>
+                      <input
+                        type="date"
+                        required
+                        value={datePart || ''}
+                        onChange={(e) => applyDate(e.target.value)}
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1 text-xs">
+                      <span className="font-semibold text-slate-600">Publish Time</span>
+                      <input
+                        type="time"
+                        required
+                        value={timePart || ''}
+                        onChange={(e) => applyTime(e.target.value)}
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 font-medium text-slate-800 focus:border-indigo-500 focus:outline-none"
+                      />
+                    </label>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="font-medium text-slate-500">Quick time:</span>
+                    <button
+                      type="button"
+                      onClick={() => setPreset(new Date(Date.now() + 30 * 60 * 1000))}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      In 30 min
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreset(new Date(Date.now() + 60 * 60 * 1000))}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      In 1 hour
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreset(new Date(Date.now() + 3 * 60 * 60 * 1000))}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      In 3 hours
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const tmr = new Date();
+                        tmr.setDate(tmr.getDate() + 1);
+                        tmr.setHours(9, 0, 0, 0);
+                        setPreset(tmr);
+                      }}
+                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      Tomorrow 9:00 AM
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+
           <button
             type="submit"
             disabled={submitting}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-3.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/25 transition hover:bg-indigo-700 disabled:opacity-50"
           >
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-            {submitting ? 'Publishing...' : 'Upload & Publish Now'}
+            {submitting
+              ? publishMode === 'schedule'
+                ? 'Scheduling...'
+                : 'Publishing...'
+              : publishMode === 'schedule'
+              ? 'Upload & Schedule Post'
+              : 'Upload & Publish Now'}
           </button>
         </form>
 
@@ -1216,15 +1406,23 @@ export default function Dashboard() {
                               {t.platform === 'twitter' ? 'Twitter (X)' : t.platform}
                             </span>
                             <span
-                              className={`rounded-full px-2.5 py-0.5 font-semibold ${t.status === 'published'
+                              className={`rounded-full px-2.5 py-0.5 font-semibold ${
+                                t.status === 'published'
                                   ? 'bg-emerald-100 text-emerald-700'
                                   : t.status === 'failed'
-                                    ? 'bg-rose-100 text-rose-700'
-                                    : 'bg-amber-100 text-amber-700'
-                                }`}
+                                  ? 'bg-rose-100 text-rose-700'
+                                  : t.status === 'scheduled'
+                                  ? 'bg-indigo-100 text-indigo-700'
+                                  : 'bg-amber-100 text-amber-700'
+                              }`}
                             >
                               {t.status}
                             </span>
+                            {t.status === 'scheduled' && t.scheduledAt && (
+                              <span className="text-slate-500">
+                                Scheduled: {new Date(t.scheduledAt).toLocaleString()}
+                              </span>
+                            )}
                             {t.lastError && <span className="text-rose-600">{t.lastError}</span>}
                           </div>
 
@@ -1239,13 +1437,14 @@ export default function Dashboard() {
                                 Open Post <ExternalLink className="h-3 w-3" />
                               </a>
                             )}
-                            {t.status === 'failed' && (
+                            {(t.status === 'failed' || t.status === 'scheduled') && (
                               <button
                                 type="button"
                                 onClick={() => void handleRetry(t._id)}
                                 className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 font-semibold text-amber-800 hover:bg-amber-200"
                               >
-                                <RotateCcw className="h-3 w-3" /> Retry
+                                <RotateCcw className="h-3 w-3" />{' '}
+                                {t.status === 'scheduled' ? 'Publish Now' : 'Retry'}
                               </button>
                             )}
                           </div>

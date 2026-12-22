@@ -5,7 +5,7 @@ import { PlatformIcon } from './PlatformIcon';
 
 export type DateFilterOption = 'today' | 'yesterday' | '7d' | 'month' | 'all' | 'custom';
 export type PlatformFilterOption = 'all' | 'youtube' | 'facebook' | 'instagram' | 'linkedin' | 'twitter';
-export type StatusFilterOption = 'all' | 'published' | 'failed' | 'processing';
+export type StatusFilterOption = 'all' | 'published' | 'scheduled' | 'failed' | 'processing';
 
 export interface ReportVideoItem {
   _id: string;
@@ -20,7 +20,8 @@ export interface ReportTaskItem {
   videoId: string;
   platform: 'youtube' | 'facebook' | 'instagram' | 'linkedin' | 'twitter';
   title: string;
-  status: 'pending' | 'processing' | 'published' | 'failed';
+  status: 'pending' | 'scheduled' | 'processing' | 'published' | 'failed';
+  scheduledAt?: string;
   lastError: string | null;
   publishedUrl: string | null;
   createdAt: string;
@@ -410,6 +411,7 @@ export function HistoryAnalyticsReport({
           >
             <option value="all">All Status</option>
             <option value="published">Published Only</option>
+            <option value="scheduled">Scheduled Only</option>
             <option value="failed">Failed Only</option>
             <option value="processing">Processing</option>
           </select>

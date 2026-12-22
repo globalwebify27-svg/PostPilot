@@ -42,7 +42,9 @@ export async function executePublishTask(
   const task = await PublishingTask.findOneAndUpdate(
     {
       _id: taskId,
-      status: isStaleProcessing ? { $in: ['pending', 'failed', 'processing'] } : { $in: ['pending', 'failed'] },
+      status: isStaleProcessing
+        ? { $in: ['pending', 'failed', 'scheduled', 'processing'] }
+        : { $in: ['pending', 'failed', 'scheduled'] },
       platformPostId: null,
     },
     { $set: { status: 'processing', lastError: null } },
@@ -90,6 +92,7 @@ export async function executePublishTask(
         caption: task.caption,
         tags: task.tags,
         hashtags: task.hashtags,
+        instagramTags: task.instagramTags,
         categoryId: task.categoryId,
         privacyStatus: task.privacyStatus,
         thumbnailUrl: task.thumbnailUrl ?? video.thumbnailUrl,
@@ -180,4 +183,21 @@ export async function executePublishTask(
       error: errorMessage,
     };
   }
+}
+
+/**
+ * Finds and executes any scheduled PublishingTasks whose `scheduledAt` has arrived.
+ */
+export async function runDueScheduledTasks(limit = 10): Promise<ExecutePublishResult[]> {
+  const dueTasks = await PublishingTask.find({
+    status: 'scheduled',
+    scheduledAt: { $lte: new Date() },
+    platformPostId: null,
+  })
+    .sort({ scheduledAt: 1 })
+    .limit(limit)
+    .lean();
+
+  if (dueTasks.length === 0) return [];
+  return Promise.all(dueTasks.map((t) => executePublishTask(t._id.toString())));
 }

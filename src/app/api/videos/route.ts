@@ -7,7 +7,7 @@ import { Video } from '@/lib/db/models/Video';
 import { connectToDatabase } from '@/lib/db/mongoose';
 import { uploadImageBuffer, uploadVideoBuffer } from '@/lib/services/cloudinary';
 import { cleanupExpiredVideos } from '@/lib/services/cleanup';
-import { executePublishTask } from '@/lib/services/publishing/executor';
+import { executePublishTask, runDueScheduledTasks } from '@/lib/services/publishing/executor';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +19,7 @@ const platformConfigSchema = z.object({
   caption: z.string().default(''),
   tags: z.array(z.string()).default([]),
   hashtags: z.array(z.string()).default([]),
+  instagramTags: z.array(z.string()).default([]),
   categoryId: z.string().default('22'),
   privacyStatus: z.enum(['public', 'private', 'unlisted']).default('public'),
   thumbnailUrl: z.string().optional(),
@@ -35,6 +36,7 @@ const createVideoSchema = z.object({
   durationSeconds: z.number().optional(),
   fileSizeBytes: z.number().optional(),
   deferPublish: z.boolean().optional(),
+  scheduledAt: z.string().optional(),
   platforms: z.array(platformConfigSchema).min(1),
 });
 
@@ -67,6 +69,9 @@ export async function GET() {
       lastCleanupAt = Date.now();
       await cleanupExpiredVideos(3, 5).catch(() => {});
     }
+
+    // Publish any due scheduled tasks when dashboard checks in
+    await runDueScheduledTasks(5).catch(() => {});
 
     const [videos, tasks] = await Promise.all([
       Video.find().sort({ createdAt: -1 }).lean(),
@@ -148,6 +153,12 @@ export async function POST(req: NextRequest) {
       videoId: video._id,
     });
 
+    const parsedSchedule = payload.scheduledAt ? new Date(payload.scheduledAt) : null;
+    const isScheduledForFuture =
+      parsedSchedule !== null &&
+      !Number.isNaN(parsedSchedule.getTime()) &&
+      parsedSchedule.getTime() > Date.now() + 30_000;
+
     const createdTasks = await Promise.all(
       payload.platforms.map((cfg) => {
         const idempotencyKey = `${video._id.toString()}:${cfg.platform}`;
@@ -160,15 +171,23 @@ export async function POST(req: NextRequest) {
           caption: cfg.caption,
           tags: cfg.tags,
           hashtags: cfg.hashtags,
+          instagramTags: cfg.instagramTags,
           categoryId: cfg.categoryId,
           privacyStatus: cfg.privacyStatus,
           thumbnailUrl: cfg.thumbnailUrl || video.thumbnailUrl,
-          scheduledAt: new Date(),
-          status: 'pending',
+          scheduledAt: isScheduledForFuture && parsedSchedule ? parsedSchedule : new Date(),
+          status: isScheduledForFuture ? 'scheduled' : 'pending',
           idempotencyKey,
         });
       })
     );
+
+    if (isScheduledForFuture) {
+      return NextResponse.json(
+        { video, tasks: createdTasks, results: [], scheduled: true },
+        { status: 201 }
+      );
+    }
 
     if (payload.deferPublish) {
       return NextResponse.json({ video, tasks: createdTasks, results: [] }, { status: 201 });
